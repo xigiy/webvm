@@ -56,7 +56,7 @@ export class OpenAIProvider {
 
   async listModels() {
     const r = await fetch(this.baseUrl + '/models', { headers: { authorization: 'Bearer ' + this.apiKey } });
-    if (!r.ok) await fail(r);
+    if (!r.ok) throw new Error('模型接口 ' + r.status + ': ' + errorMessage(await r.text()));
     const j = await r.json();
     return (j.data || []).map(x => x.id);
   }
@@ -88,25 +88,31 @@ export class OpenAIProvider {
       tools: TOOL_SPECS,
       tool_choice: 'auto'
     };
-    const r = await fetch(this.baseUrl + '/chat/completions', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + this.apiKey },
-      body: JSON.stringify(body)
-    });
-    if (!r.ok) await fail(r);
-    const j = await r.json();
-    const msg = j.choices && j.choices[0] && j.choices[0].message;
-    if (!msg) throw new Error('model returned no message');
-    if (msg.tool_calls && msg.tool_calls.length) {
-      const tc = msg.tool_calls[0];
-      return {
-        type: 'tool',
-        tool: tc.function.name.replace('_', '.'),
-        args: JSON.parse(tc.function.arguments || '{}'),
-        callId: tc.id
-      };
+    for (let attempt = 0; ; attempt++) {
+      const r = await fetch(this.baseUrl + '/chat/completions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + this.apiKey },
+        body: JSON.stringify(body)
+      });
+      if (r.ok) {
+        const j = await r.json();
+        const msg = j.choices && j.choices[0] && j.choices[0].message;
+        if (!msg) throw new Error('model returned no message');
+        if (msg.tool_calls && msg.tool_calls.length) {
+          const tc = msg.tool_calls[0];
+          let args = {};
+          try { args = JSON.parse(tc.function.arguments || '{}'); } catch (e) {}
+          return { type: 'tool', tool: tc.function.name.replace('_', '.'), args, callId: tc.id };
+        }
+        return { type: 'final', content: msg.content || '' };
+      }
+      const text = await r.text();
+      if (attempt < 2 && (r.status === 429 || r.status >= 500)) {
+        await new Promise(res => setTimeout(res, 1200 * (attempt + 1)));
+        continue;
+      }
+      throw new Error('模型接口 ' + r.status + ': ' + errorMessage(text));
     }
-    return { type: 'final', content: msg.content || '' };
   }
 }
 
@@ -116,12 +122,11 @@ function normalize(base) {
   return /\/v\d+$/.test(b) ? b : b + '/v1';
 }
 
-async function fail(r) {
-  const t = await r.text();
+function errorMessage(t) {
   let m = t;
   try {
     const j = JSON.parse(t);
     m = (j.error && (j.error.message || j.error.code)) || j.message || t;
   } catch (e) {}
-  throw new Error('模型接口 ' + r.status + ': ' + String(m).slice(0, 240));
+  return String(m).slice(0, 300);
 }

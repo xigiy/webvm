@@ -20,6 +20,7 @@ const withTimeout = (p, ms, label) => Promise.race([
   p,
   new Promise((_, rej) => setTimeout(() => rej(new Error(label + ' timeout after ' + ms + 'ms')), ms))
 ]);
+const sq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 
 export const vm = {
   state: 'CACHE',
@@ -102,7 +103,13 @@ export const vm = {
   hydrate(name, content) {
     return serial(async () => {
       const p = await this.boot();
-      await p.data.writeFile('/' + name, content);
+      try {
+        await p.data.writeFile('/' + name, content);
+      } catch (e) {
+        // DataDevice.writeFile does not overwrite; clear the old file in the guest first.
+        await this.run('rm -f ' + sq('/data/' + name));
+        await p.data.writeFile('/' + name, content);
+      }
       return { name, bytes: content.length };
     });
   },
