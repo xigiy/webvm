@@ -3,8 +3,8 @@
 // It always runs inside a sandboxed iframe (allow-scripts, no same-origin),
 // so it cannot read localStorage, OPFS or API keys directly. All privileged
 // operations go through a small postMessage RPC with declared permissions.
-import { unzip } from './skills.js?v=17';
-import { workspace } from './agent.js?v=17';
+import { unzip } from './skills.js?v=18';
+import { workspace } from './agent.js?v=18';
 
 const LS_KEY = 'agent-plugins';
 const DIR = 'agent-plugins';

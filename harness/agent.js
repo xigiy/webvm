@@ -1,6 +1,6 @@
 // Minimal Agent Harness draft.
 // Two-tier execution: cache/workspace tools run directly; sandbox tools lazily boot the VM.
-import { vm } from './vm-main.js?v=17';
+import { vm } from './vm-main.js?v=18';
 
 // --- Tier 0: browser workspace (OPFS) ---------------------------------------
 // Every conversation owns an isolated directory: agent-workspace/<sessionId>/
@@ -21,8 +21,36 @@ const rootOf = async (create = true) => {
 };
 const dirFor = async (sid, create = true) => {
   const root = await rootOf(create);
-  return root.getDirectoryHandle(cleanScope(sid), { create });
+  return root.getDirectoryHandle(cleanScope(sid || scopeId), { create });
 };
+
+const partsOf = (p) => String(p || '').replace(/\\/g, '/').split('/').filter(x => x && x !== '.' && x !== '..');
+const joinPath = (a, b) => [...partsOf(a), ...partsOf(b)].join('/');
+const baseName = (p) => partsOf(p).pop() || '';
+const dirForPath = async (parts, sid, create = true) => {
+  let d = await dirFor(sid, create);
+  for (const part of parts) d = await d.getDirectoryHandle(part, { create });
+  return d;
+};
+async function writeBlobAt(parts, sid, blob) {
+  const base = parts.pop();
+  if (!base) throw new Error('缺少文件名');
+  const d = await dirForPath(parts, sid, true);
+  const f = await d.getFileHandle(base, { create: true });
+  const w = await f.createWritable();
+  await w.write(blob);
+  await w.close();
+}
+async function copyDirHandle(srcHandle, dstParts, sid) {
+  await dirForPath(dstParts, sid, true);
+  for await (const [n, h] of srcHandle.entries()) {
+    if (h.kind === 'file') {
+      await writeBlobAt([...dstParts, n], sid, await h.getFile());
+    } else {
+      await copyDirHandle(h, [...dstParts, n], sid);
+    }
+  }
+}
 
 export const workspace = {
   get scope() { return scopeId; },
@@ -46,6 +74,17 @@ export const workspace = {
             try { await root.removeEntry(n); } catch (e) {}
           }
         }
+        // Older builds wrote everything into a shared "default" folder.
+        if (next !== 'default') {
+          let def = null;
+          try { def = await root.getDirectoryHandle('default', { create: false }); } catch (e) {}
+          if (def) {
+            const target = await root.getDirectoryHandle(next, { create: true });
+            let empty = true;
+            for await (const _ of target.entries()) { empty = false; break; }
+            if (empty) await copyDirHandle(def, [], next);
+          }
+        }
       } catch (e) {}
     }
     scopeId = next;
@@ -59,87 +98,142 @@ export const workspace = {
     return out;
   },
   async write(name, text, sid) {
-    const d = await this._dir(true, sid);
-    const f = await d.getFileHandle(name, { create: true });
+    const parts = partsOf(name);
+    if (!parts.length) throw new Error('缺少文件名');
+    const base = parts.pop();
+    const d = await dirForPath(parts, sid, true);
+    const f = await d.getFileHandle(base, { create: true });
     const w = await f.createWritable();
     await w.write(text);
     await w.close();
-    return { name, bytes: text.length };
+    return { name: partsOf(name).join('/'), bytes: text.length };
   },
   async writeBlob(name, blob, sid) {
-    const d = await this._dir(true, sid);
-    const f = await d.getFileHandle(name, { create: true });
-    const w = await f.createWritable();
-    await w.write(blob);
-    await w.close();
-    return { name, bytes: blob.size };
+    const parts = partsOf(name);
+    if (!parts.length) throw new Error('缺少文件名');
+    const base = parts.pop();
+    await writeBlobAt([...parts, base], sid, blob);
+    return { name: partsOf(name).join('/'), bytes: blob.size };
   },
   async read(name, sid) {
-    const d = await this._dir(true, sid);
-    const f = await d.getFileHandle(name);
-    return { name, text: await (await f.getFile()).text() };
+    const parts = partsOf(name);
+    const base = parts.pop();
+    if (!base) throw new Error('缺少文件名');
+    const d = await dirForPath(parts, sid, false);
+    const f = await d.getFileHandle(base);
+    return { name: partsOf(name).join('/'), text: await (await f.getFile()).text() };
   },
   async file(name, sid) {
-    const d = await this._dir(true, sid);
-    const f = await d.getFileHandle(name);
+    const parts = partsOf(name);
+    const base = parts.pop();
+    if (!base) throw new Error('缺少文件名');
+    const d = await dirForPath(parts, sid, false);
+    const f = await d.getFileHandle(base);
     return f.getFile();
   },
-  async list(sid) {
-    const d = await this._dir(true, sid);
+  async list(dir = '', sid) {
+    let d;
+    try { d = await dirForPath(partsOf(dir), sid, false); }
+    catch (e) { return []; }
     const out = [];
     for await (const [n, h] of d.entries()) {
-      if (h.kind !== 'file') continue;
-      let size = 0;
-      try { size = (await h.getFile()).size; } catch (e) {}
-      out.push({ name: n, size });
+      const path = joinPath(dir, n);
+      if (h.kind === 'directory') {
+        out.push({ name: n, path, kind: 'dir', size: 0 });
+      } else {
+        let size = 0;
+        try { size = (await h.getFile()).size; } catch (e) {}
+        out.push({ name: n, path, kind: 'file', size });
+      }
     }
-    out.sort((a, b) => a.name.localeCompare(b.name));
+    out.sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'dir' ? -1 : 1));
     return out;
   },
+  async listAll(dir = '', sid) {
+    const out = [];
+    const walk = async (handle, prefix) => {
+      for await (const [n, h] of handle.entries()) {
+        const path = prefix ? prefix + '/' + n : n;
+        if (h.kind === 'directory') {
+          out.push({ name: n, path, kind: 'dir', size: 0 });
+          await walk(h, path);
+        } else {
+          let size = 0;
+          try { size = (await h.getFile()).size; } catch (e) {}
+          out.push({ name: n, path, kind: 'file', size });
+        }
+      }
+    };
+    try { await walk(await dirForPath(partsOf(dir), sid, false), partsOf(dir).join('/')); }
+    catch (e) { return []; }
+    out.sort((a, b) => a.path.localeCompare(b.path));
+    return out;
+  },
+  async mkdir(dir, sid) {
+    const parts = partsOf(dir);
+    if (!parts.length) throw new Error('缺少文件夹名');
+    await dirForPath(parts, sid, true);
+    return { ok: true, path: parts.join('/'), kind: 'dir' };
+  },
   async remove(name, sid) {
-    const d = await this._dir(true, sid);
-    await d.removeEntry(name);
-    return { ok: true, name };
+    const parts = partsOf(name);
+    const base = parts.pop();
+    if (!base) throw new Error('缺少文件名');
+    const d = await dirForPath(parts, sid, false);
+    try { await d.removeEntry(base); }
+    catch (e) { await d.removeEntry(base, { recursive: true }); }
+    return { ok: true, name: partsOf(name).join('/') };
   },
   async rename(oldName, newName, sid) {
-    const d = await this._dir(true, sid);
-    const f = await d.getFileHandle(oldName);
-    const blob = await f.getFile();
-    const nf = await d.getFileHandle(newName, { create: true });
-    const w = await nf.createWritable();
-    await w.write(blob);
-    await w.close();
-    await d.removeEntry(oldName);
-    return { ok: true, name: newName, from: oldName };
+    const src = partsOf(oldName);
+    const dst = partsOf(newName);
+    if (!src.length || !dst.length) throw new Error('缺少文件名');
+    const sBase = src.pop();
+    const sDir = await dirForPath(src, sid, false);
+    let srcHandle = null;
+    try { srcHandle = await sDir.getFileHandle(sBase); } catch (e) {}
+    if (srcHandle) {
+      await writeBlobAt(dst, sid, await srcHandle.getFile());
+    } else {
+      const dh = await sDir.getDirectoryHandle(sBase);
+      await copyDirHandle(dh, dst, sid);
+    }
+    try { await sDir.removeEntry(sBase, { recursive: true }); } catch (e) {}
+    return { ok: true, name: dst.join('/'), from: src.join('/') };
   },
   // Full snapshot of the workspace (binary safe). Used for step-level undo.
   async snapshot() {
     const d = await this._dir();
     const out = [];
-    for await (const [n, h] of d.entries()) {
-      if (h.kind !== 'file') continue;
-      const f = await h.getFile();
-      out.push({ name: n, data: await f.arrayBuffer() });
-    }
+    const walk = async (handle, prefix) => {
+      for await (const [n, h] of handle.entries()) {
+        const path = prefix ? prefix + '/' + n : n;
+        if (h.kind === 'file') {
+          out.push({ path, kind: 'file', data: await (await h.getFile()).arrayBuffer() });
+        } else {
+          out.push({ path, kind: 'dir' });
+          await walk(h, path);
+        }
+      }
+    };
+    await walk(d, '');
     return out;
   },
   async restore(files) {
     const d = await this._dir();
-    const keep = new Set((files || []).map(f => f.name));
     const drop = [];
-    for await (const [n, h] of d.entries()) {
-      if (h.kind === 'file' && !keep.has(n)) drop.push(n);
-    }
+    for await (const [n] of d.entries()) drop.push(n);
     for (const n of drop) {
-      try { await d.removeEntry(n); } catch (e) {}
+      try { await d.removeEntry(n, { recursive: true }); } catch (e) {}
     }
-    for (const f of files || []) {
-      const fh = await d.getFileHandle(f.name, { create: true });
-      const w = await fh.createWritable();
-      await w.write(new Blob([f.data]));
-      await w.close();
+    const norm = (files || []).map(f => ({ path: f.path || f.name, kind: f.kind || 'file', data: f.data }));
+    for (const f of norm.filter(x => x.kind === 'dir').sort((a, b) => a.path.length - b.path.length)) {
+      await dirForPath(partsOf(f.path), scopeId, true);
     }
-    return { restored: (files || []).length };
+    for (const f of norm.filter(x => x.kind === 'file')) {
+      await writeBlobAt(partsOf(f.path), scopeId, new Blob([f.data]));
+    }
+    return { restored: norm.length };
   }
 };
 
@@ -164,8 +258,9 @@ export const sandbox = {
   async hydrate(name) {
     const { text } = await workspace.read(name);
     await this.ensure();
-    await vm.hydrate(name, text);
-    return { name, bytes: text.length };
+    const base = name.split('/').pop();
+    await vm.hydrate(base, text);
+    return { name: base, bytes: text.length };
   },
   async pull(name) {
     await this.ensure();
@@ -189,26 +284,32 @@ const S = (description) => ({ type: 'string', description });
 export const tools = {
   'fs.write': {
     requiresSandbox: false,
-    description: 'Write a text file into the browser workspace (OPFS).',
-    parameters: obj({ name: S('file name'), text: S('file content') }, ['name', 'text']),
+    description: 'Write a text file into the browser workspace. Paths may contain folders, e.g. src/app.js.',
+    parameters: obj({ name: S('file path'), text: S('file content') }, ['name', 'text']),
     run: a => workspace.write(a.name, a.text)
   },
   'fs.read': {
     requiresSandbox: false,
     description: 'Read a text file from the browser workspace.',
-    parameters: obj({ name: S('file name') }, ['name']),
+    parameters: obj({ name: S('file path') }, ['name']),
     run: a => workspace.read(a.name)
   },
   'fs.list': {
     requiresSandbox: false,
-    description: 'List files in the browser workspace.',
-    parameters: obj({}),
-    run: () => workspace.list()
+    description: 'List files and folders in the browser workspace. Pass an optional folder path.',
+    parameters: obj({ dir: S('folder path (optional)') }),
+    run: a => workspace.list(a.dir || '')
+  },
+  'fs.mkdir': {
+    requiresSandbox: false,
+    description: 'Create a folder (including parents) in the browser workspace.',
+    parameters: obj({ dir: S('folder path') }, ['dir']),
+    run: a => workspace.mkdir(a.dir)
   },
   'fs.delete': {
     requiresSandbox: false,
-    description: 'Delete a file from the browser workspace.',
-    parameters: obj({ name: S('file name') }, ['name']),
+    description: 'Delete a file or folder (recursively) from the browser workspace.',
+    parameters: obj({ name: S('file or folder path') }, ['name']),
     run: a => workspace.remove(a.name)
   },
   'sandbox.hydrate': {

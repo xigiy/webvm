@@ -112,9 +112,15 @@
   .conv-item button:hover { background: #1d2634; color: var(--text); }
 
   .file-item { display: flex; align-items: center; gap: 5px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; margin-bottom: 5px; font-size: 12px; }
-  .file-item .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-item.dir { border-color: #2a3a48; background: #0f161f; }
+  .file-item .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .file-item .nm:hover { color: #cfe0ff; }
   .file-item .ext { color: var(--muted); font-size: 10px; text-transform: uppercase; }
   .file-item button { padding: 1px 6px; font-size: 11px; border-radius: 5px; }
+  .pathbar { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; }
+  .pathbar button { padding: 1px 7px; font-size: 11px; border-radius: 5px; }
+  .pathbar .p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); cursor: pointer; }
+  .pathbar .p:hover { color: var(--text); }
   .mcp-item { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 6px; font-size: 12px; }
   .mcp-item .row1 { display: flex; align-items: center; gap: 6px; }
   .mcp-item .nm { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -135,6 +141,23 @@
   .code-wrap { display: flex; border: 1px solid var(--line-2); border-radius: 9px; overflow: hidden; background: #070a10; height: 46vh; }
   .gutter { margin: 0; width: 40px; flex: 0 0 40px; padding: 9px 7px; text-align: right; color: #47536b; background: #090d14; border-right: 1px solid var(--line); font: 12px/1.55 ui-monospace, Menlo, monospace; overflow: hidden; user-select: none; white-space: pre; }
   #ed-text { flex: 1; height: 100%; border: 0; border-radius: 0; resize: none; background: transparent; padding: 9px 11px; font: 12px/1.55 ui-monospace, Menlo, monospace; white-space: pre; overflow: auto; tab-size: 2; }
+  .cm-host { flex: 1; min-width: 0; height: 100%; display: none; overflow: hidden; }
+  .cm-host .CodeMirror { height: 100%; background: #070a10; color: #dbe3ee; font: 12px/1.55 ui-monospace, Menlo, monospace; }
+  .cm-host .CodeMirror-gutters { background: #090d14; border-right: 1px solid var(--line); }
+  .cm-host .CodeMirror-linenumber { color: #47536b; }
+  .cm-host .CodeMirror-cursor { border-left: 1px solid var(--accent); }
+  .cm-host .CodeMirror-selected { background: #1d2a3d !important; }
+  .cm-host .CodeMirror-activeline-background { background: #0f1622; }
+  .cm-host .cm-s-harness .cm-keyword { color: #c792ea; }
+  .cm-host .cm-s-harness .cm-string { color: #9ece9a; }
+  .cm-host .cm-s-harness .cm-number { color: #f2b880; }
+  .cm-host .cm-s-harness .cm-comment { color: #5c677d; font-style: italic; }
+  .cm-host .cm-s-harness .cm-tag { color: #7fc1ff; }
+  .cm-host .cm-s-harness .cm-attribute { color: #e0af68; }
+  .cm-host .cm-s-harness .cm-def, .cm-host .cm-s-harness .cm-variable-2 { color: #82d2ce; }
+  .cm-host .cm-s-harness .cm-property { color: #dbe3ee; }
+  .cm-host .cm-s-harness .cm-operator { color: #89ddff; }
+  .cm-host .cm-s-harness .cm-meta { color: #8a95a8; }
   #ed-status { margin-top: 6px; }
 
   /* ---------- terminal ---------- */
@@ -206,7 +229,7 @@
   /* ---------- responsive ---------- */
   @media (max-width: 899px) {
     .shell { display: block; }
-    .sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: 84vw; max-width: 320px; transform: translateX(-102%); transition: transform .22s ease; box-shadow: 18px 0 40px rgba(0,0,0,.4); }
+    .sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: 84vw; max-width: 320px; transform: translateX(-102%); transition: transform .22s ease; box-shadow: 18px 0 40px rgba(0,0,0,.4); z-index: 46; }
     .sidebar.open { transform: none; }
     main { height: calc(100dvh - 58px); }
     .mobile-only { display: inline-flex; }
@@ -293,7 +316,9 @@
     <button id="ws-refresh">刷新</button>
     <button id="ws-upload-btn">上传</button>
     <button id="ws-new">新建文件</button>
+    <button id="ws-mkdir">新建文件夹</button>
   </div>
+  <div class="pathbar"><button id="ws-up" title="上一级">↑</button><span id="ws-path" class="p">/</span></div>
   <input id="ws-upload" type="file" multiple style="display:none">
   <div id="ws-files" style="margin-top:10px"></div>
   <div id="file-preview" class="preview"></div>
@@ -319,9 +344,10 @@
     <button id="ed-download">下载</button>
   </div>
   <input id="ed-name" placeholder="文件名，例如 index.html" style="margin-top:8px">
-  <div class="code-wrap" style="margin-top:8px">
+  <div class="code-wrap" id="ed-cm-wrap" style="margin-top:8px">
     <pre class="gutter" id="ed-gutter">1</pre>
     <textarea id="ed-text" spellcheck="false" placeholder="选择或新建一个文件开始编辑…"></textarea>
+    <div id="ed-cm" class="cm-host"></div>
   </div>
   <div class="muted" id="ed-status">Ctrl/Cmd+S 保存 · Tab 缩进 · Ctrl/Cmd+Enter 预览</div>
   <div id="ed-preview-box" class="preview"></div>
@@ -484,15 +510,16 @@
 <div class="ctx-menu" id="ctx-menu"></div>
 
 <script type="module">
-import { Harness, ScriptedModel, scriptedPlan, tools, workspace, sandbox } from './agent.js?v=17';
-import { OpenAIProvider } from './provider.js?v=17';
-import { initDiagnostics } from './diag.js?v=17';
-import { vm, setImage, getImage } from './vm-main.js?v=17';
-import { webTools, webConfig } from './web.js?v=17';
-import { connectServer } from './mcp.js?v=17';
-import * as skills from './skills.js?v=17';
-import { wasm, wasmTools } from './wasm.js?v=17';
-import * as plugins from './plugins.js?v=17';
+import { Harness, ScriptedModel, scriptedPlan, tools, workspace, sandbox } from './agent.js?v=18';
+import { OpenAIProvider } from './provider.js?v=18';
+import { initDiagnostics } from './diag.js?v=18';
+import { vm, setImage, getImage } from './vm-main.js?v=18';
+import { webTools, webConfig } from './web.js?v=18';
+import { connectServer } from './mcp.js?v=18';
+import * as skills from './skills.js?v=18';
+import { wasm, wasmTools } from './wasm.js?v=18';
+import * as plugins from './plugins.js?v=18';
+import { createEditor, modeFor } from './editor.js?v=18';
 
 Object.assign(tools, webTools);
 Object.assign(tools, wasmTools);
@@ -606,6 +633,7 @@ async function newSession() {
   sessions.unshift(s);
   currentId = s.id;
   viewScope = s.id;
+  browseDir = '';
   try { await workspace.setScope(s.id); } catch (e) {}
   saveSessions();
   renderConvList(); rebuild(); renderUsage();
@@ -615,6 +643,7 @@ async function switchSession(id) {
   if (id === currentId) return;
   currentId = id;
   viewScope = id;
+  browseDir = '';
   try { await workspace.setScope(id); } catch (e) {}
   saveSessions();
   renderConvList(); rebuild(); renderUsage();
@@ -1282,7 +1311,10 @@ function show(el) {
 }
 function openSettings() { show($('drawer')); renderUsage(); }
 function openFiles() { show($('files')); renderScopeOptions(); renderFiles(); }
-function openEditor() { show($('editor')); renderScopeOptions(); renderEditorTree(); }
+function openEditor() {
+  show($('editor')); renderScopeOptions(); renderEditorTree();
+  if (cmEditor) setTimeout(() => { try { cmEditor.refresh(); } catch (e) {} }, 40);
+}
 function openLab() { show($('lab')); }
 function openConv() {
   $('sidebar').classList.toggle('open');
@@ -1420,6 +1452,38 @@ function downloadBlob(blob, name) {
 }
 const humanSize = (n) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
 
+const joinRel = (a, b) => [...String(a || '').split('/').filter(Boolean), ...String(b || '').split('/').filter(Boolean)].join('/');
+const resolvePath = (input, base) => {
+  const s = String(input || '').trim();
+  if (s.startsWith('/')) return s.replace(/^\/+/, '');
+  if (s.includes('/')) return s;
+  return joinRel(base, s);
+};
+let browseDir = '';
+function renderPath() {
+  const parts = browseDir ? browseDir.split('/').filter(Boolean) : [];
+  const p = $('ws-path');
+  p.innerHTML = '';
+  const root = document.createElement('span');
+  root.className = 'p'; root.textContent = '/';
+  root.onclick = () => { browseDir = ''; renderPath(); renderFiles(); };
+  p.appendChild(root);
+  let acc = '';
+  for (const part of parts) {
+    if (acc) {
+      const sep = document.createElement('span');
+      sep.className = 'muted'; sep.textContent = '/';
+      p.appendChild(sep);
+    }
+    acc = acc ? acc + '/' + part : part;
+    const s = document.createElement('span');
+    s.className = 'p'; s.textContent = part;
+    const target = acc;
+    s.onclick = () => { browseDir = target; renderPath(); renderFiles(); };
+    p.appendChild(s);
+  }
+  $('ws-up').disabled = !parts.length;
+}
 function renderScopeOptions() {
   for (const id of ['scope-select', 'ed-scope']) {
     const sel = $(id);
@@ -1443,7 +1507,9 @@ async function changeViewScope(id) {
     saveSettings();
   }
   viewScope = id;
+  browseDir = '';
   renderScopeOptions();
+  renderPath();
   await renderFiles();
   await renderEditorTree();
 }
@@ -1451,52 +1517,72 @@ async function changeViewScope(id) {
 async function renderFiles() {
   const box = $('ws-files');
   box.textContent = '读取中…';
+  renderPath();
   try {
-    const files = await workspace.list(viewScope);
+    const items = await workspace.list(browseDir, viewScope);
     box.innerHTML = '';
-    if (!files.length) {
-      box.innerHTML = '<div class="muted">' + (viewScope === currentId ? '当前工作区为空，可以上传/新建文件，或让 agent 写入。' : '这个对话的工作区为空。') + '</div>';
+    if (!items.length) {
+      box.innerHTML = '<div class="muted">' + (viewScope === currentId ? (browseDir ? '这个文件夹是空的。' : '当前工作区为空，可以上传/新建文件或文件夹，或让 agent 写入。') : '这个对话的工作区为空。') + '</div>';
       return;
     }
-    for (const f of files) {
+    for (const f of items) {
       const d = document.createElement('div');
-      d.className = 'file-item';
-      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = f.name; nm.title = f.name;
-      const ext = document.createElement('span'); ext.className = 'ext'; ext.textContent = (f.name.split('.').pop() || '').slice(0, 4);
-      const sz = document.createElement('span'); sz.className = 'muted'; sz.textContent = humanSize(f.size);
-      const ed = document.createElement('button'); ed.textContent = '编辑'; ed.onclick = () => { openEditor(); openInEditor(f.name); };
-      const pv = document.createElement('button'); pv.textContent = '预览'; pv.onclick = () => previewFile(f.name);
-      const rn = document.createElement('button'); rn.textContent = '改名'; rn.onclick = () => renameFile(f.name);
-      const dl = document.createElement('button'); dl.textContent = '下载'; dl.onclick = () => downloadFile(f.name);
-      const rm = document.createElement('button'); rm.textContent = '删'; rm.onclick = () => removeFile(f.name);
-      d.append(nm, ext, sz, ed, pv, rn, dl, rm);
+      d.className = 'file-item' + (f.kind === 'dir' ? ' dir' : '');
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = f.name + (f.kind === 'dir' ? '/' : ''); nm.title = f.path;
+      if (f.kind === 'dir') {
+        nm.onclick = () => { browseDir = f.path; renderPath(); renderFiles(); hidePreview($('file-preview')); };
+        const rn = document.createElement('button'); rn.textContent = '改名'; rn.onclick = () => renameFile(f.path);
+        const rm = document.createElement('button'); rm.textContent = '删'; rm.onclick = () => removeFile(f.path, true);
+        d.append(nm, rn, rm);
+      } else {
+        const ext = document.createElement('span'); ext.className = 'ext'; ext.textContent = (f.name.split('.').pop() || '').slice(0, 4);
+        const sz = document.createElement('span'); sz.className = 'muted'; sz.textContent = humanSize(f.size);
+        const ed = document.createElement('button'); ed.textContent = '编辑'; ed.onclick = () => { openEditor(); openInEditor(f.path); };
+        const pv = document.createElement('button'); pv.textContent = '预览'; pv.onclick = () => previewFile(f.path);
+        const rn = document.createElement('button'); rn.textContent = '改名'; rn.onclick = () => renameFile(f.path);
+        const dl = document.createElement('button'); dl.textContent = '下载'; dl.onclick = () => downloadFile(f.path);
+        const rm = document.createElement('button'); rm.textContent = '删'; rm.onclick = () => removeFile(f.path);
+        d.append(nm, ext, sz, ed, pv, rn, dl, rm);
+      }
       box.appendChild(d);
     }
   } catch (e) { box.textContent = '读取失败: ' + (e.message || e); }
 }
 
 async function renameFile(name) {
-  const v = prompt('重命名文件', name);
+  const v = prompt('重命名（可含文件夹路径）', name);
   if (v === null) return;
-  const to = v.trim();
+  const raw = v.trim();
+  if (!raw || raw === name) return;
+  const parent = name.includes('/') ? name.slice(0, name.lastIndexOf('/')) : '';
+  const to = raw.includes('/') || raw.startsWith('/') ? raw.replace(/^\/+/, '') : joinRel(parent, raw);
   if (!to || to === name) return;
   try {
     await workspace.rename(name, to, viewScope);
     if ($('ed-name').value.trim() === name) $('ed-name').value = to;
+    if (editorFile === name) editorFile = to;
     addSystem('已重命名 ' + name + ' → ' + to);
     await renderFiles(); await renderEditorTree();
   } catch (e) { addSystem('重命名失败: ' + ((e && e.message) || e)); }
 }
-async function removeFile(name) {
-  if (!confirm('删除工作区文件 ' + name + '？')) return;
+async function removeFile(name, isDir) {
+  if (!confirm('删除工作区' + (isDir ? '文件夹（含内容）' : '文件') + ' ' + name + '？')) return;
   try {
     await workspace.remove(name, viewScope);
+    if (isDir && (browseDir === name || browseDir.startsWith(name + '/'))) {
+      browseDir = name.includes('/') ? name.slice(0, name.lastIndexOf('/')) : '';
+    }
+    if (editorFile === name || (isDir && editorFile.startsWith(name + '/'))) {
+      editorFile = '';
+      $('ed-name').value = '';
+      editorSetValue('');
+    }
     hidePreview($('file-preview'));
     await renderFiles(); await renderEditorTree();
   } catch (e) { addSystem('删除失败: ' + ((e && e.message) || e)); }
 }
 async function downloadFile(name) {
-  try { const blob = await workspace.file(name, viewScope); downloadBlob(blob, name); }
+  try { const blob = await workspace.file(name, viewScope); downloadBlob(blob, name.split('/').pop()); }
   catch (e) { addSystem('下载失败: ' + e.message); }
 }
 
@@ -1539,30 +1625,57 @@ async function previewFile(name) {
 }
 
 $('ws-refresh').onclick = () => renderFiles();
+$('ws-up').onclick = () => {
+  const parts = browseDir.split('/').filter(Boolean);
+  parts.pop();
+  browseDir = parts.join('/');
+  renderPath(); renderFiles();
+};
 $('ws-upload-btn').onclick = () => $('ws-upload').click();
 $('ws-upload').onchange = async (e) => {
   const files = Array.from(e.target.files || []);
   e.target.value = '';
   for (const f of files) {
-    try { await workspace.writeBlob(f.name, f, viewScope); }
+    try { await workspace.writeBlob(joinRel(browseDir, f.name), f, viewScope); }
     catch (err) { addSystem('上传失败 ' + f.name + ': ' + err.message); }
   }
   await renderFiles(); await renderEditorTree();
   if (files.length) addSystem('已上传 ' + files.length + ' 个文件到工作区。');
 };
 $('ws-new').onclick = async () => {
-  const name = prompt('新文件名', 'note.md');
+  const name = prompt('新文件路径', joinRel(browseDir, 'note.md'));
   if (!name || !name.trim()) return;
-  const n = name.trim();
+  const n = resolvePath(name, browseDir);
   try {
     await workspace.write(n, '', viewScope);
     openEditor(); await renderEditorTree(); openInEditor(n);
   } catch (e) { addSystem('新建失败: ' + ((e && e.message) || e)); }
 };
+$('ws-mkdir').onclick = async () => {
+  const name = prompt('新文件夹路径', joinRel(browseDir, 'folder'));
+  if (!name || !name.trim()) return;
+  const n = resolvePath(name, browseDir);
+  try {
+    await workspace.mkdir(n, viewScope);
+    await renderFiles(); await renderEditorTree();
+    addSystem('已创建文件夹 ' + n);
+  } catch (e) { addSystem('创建文件夹失败: ' + ((e && e.message) || e)); }
+};
 
 /* ---------- editor ---------- */
 let editorFile = '';
+let cmEditor = null;
+let cmLoading = null;
+
+function editorValue() { return cmEditor ? cmEditor.getValue() : $('ed-text').value; }
+function editorSetValue(v) {
+  v = v == null ? '' : v;
+  if (cmEditor) { cmEditor.setValue(v); return; }
+  $('ed-text').value = v;
+  updateGutter();
+}
 function updateGutter() {
+  if (cmEditor) return;
   const ta = $('ed-text');
   const lines = ta.value.split('\n').length;
   let g = '';
@@ -1570,17 +1683,46 @@ function updateGutter() {
   $('ed-gutter').textContent = g;
   $('ed-gutter').scrollTop = ta.scrollTop;
 }
+async function ensureCodeMirror() {
+  if (cmEditor) return true;
+  if (cmLoading) return cmLoading;
+  cmLoading = (async () => {
+    try {
+      $('ed-cm').style.display = 'block';
+      const ed = await createEditor($('ed-cm'), {
+        value: $('ed-text').value,
+        filename: $('ed-name').value || editorFile,
+        onSave: () => saveEditor(),
+        onPreview: () => $('ed-preview').click()
+      });
+      cmEditor = ed;
+      $('ed-gutter').style.display = 'none';
+      $('ed-text').style.display = 'none';
+      setTimeout(() => { try { ed.refresh(); } catch (e) {} }, 60);
+      $('ed-status').textContent = 'CodeMirror 已加载 · Ctrl/Cmd+S 保存 · Ctrl/Cmd+F 搜索';
+      return true;
+    } catch (err) {
+      $('ed-cm').style.display = 'none';
+      $('ed-cm').innerHTML = '';
+      addSystem('编辑器库加载失败，已回退到基础编辑器：' + ((err && err.message) || err));
+      return false;
+    } finally { cmLoading = null; }
+  })();
+  return cmLoading;
+}
 async function renderEditorTree() {
   const box = $('ed-files');
   box.innerHTML = '';
   try {
-    const files = await workspace.list(viewScope);
+    const items = await workspace.listAll('', viewScope);
+    const files = items.filter(x => x.kind === 'file');
     if (!files.length) { box.innerHTML = '<span class="muted">无文件</span>'; return; }
     for (const f of files) {
       const b = document.createElement('button');
-      b.textContent = f.name;
-      b.classList.toggle('active', f.name === editorFile);
-      b.onclick = () => openInEditor(f.name);
+      b.textContent = f.path;
+      b.title = f.path;
+      b.classList.toggle('active', f.path === editorFile);
+      b.onclick = () => openInEditor(f.path);
       box.appendChild(b);
     }
   } catch (e) { box.innerHTML = '<span class="muted">读取失败</span>'; }
@@ -1590,46 +1732,56 @@ async function openInEditor(name) {
     const r = await workspace.read(name, viewScope);
     editorFile = name;
     $('ed-name').value = name;
-    $('ed-text').value = r.text;
     hidePreview($('ed-preview-box'));
-    updateGutter();
+    const ok = await ensureCodeMirror();
+    if (ok && cmEditor) {
+      await cmEditor.setFilename(name);
+      cmEditor.setValue(r.text);
+      setTimeout(() => { try { cmEditor.refresh(); } catch (e) {} }, 30);
+    } else {
+      $('ed-text').value = r.text;
+      updateGutter();
+    }
     $('ed-status').textContent = '已打开 ' + name + '（' + humanSize(r.text.length) + '）';
     await renderEditorTree();
   } catch (e) { addSystem('打开失败: ' + ((e && e.message) || e)); }
 }
 async function saveEditor() {
-  const name = $('ed-name').value.trim();
+  const name = $('ed-name').value.trim().replace(/^\/+/, '');
   if (!name) { addSystem('先填写文件名。'); return; }
   try {
-    await workspace.write(name, $('ed-text').value, viewScope);
+    await workspace.write(name, editorValue(), viewScope);
     editorFile = name;
+    if (cmEditor) { try { await cmEditor.setFilename(name); } catch (e) {} }
     $('ed-status').textContent = '已保存 ' + name + ' · ' + new Date().toLocaleTimeString();
     await renderEditorTree(); await renderFiles();
   } catch (e) { addSystem('保存失败: ' + ((e && e.message) || e)); }
 }
 $('ed-save').onclick = () => { saveEditor(); sound('send'); };
 $('ed-new').onclick = async () => {
-  const name = prompt('新文件名', 'untitled.txt');
+  const name = prompt('新文件路径', joinRel(browseDir, 'untitled.txt'));
   if (!name || !name.trim()) return;
+  const n = resolvePath(name, browseDir);
   try {
-    await workspace.write(name.trim(), '', viewScope);
-    await renderEditorTree(); openInEditor(name.trim());
+    await workspace.write(n, '', viewScope);
+    await renderEditorTree(); openInEditor(n);
   } catch (e) { addSystem('新建失败: ' + ((e && e.message) || e)); }
 };
 $('ed-download').onclick = () => {
   const name = $('ed-name').value.trim();
   if (!name) return;
-  downloadBlob(new Blob([$('ed-text').value], { type: 'text/plain' }), name);
+  downloadBlob(new Blob([editorValue()], { type: 'text/plain' }), name.split('/').pop());
 };
 $('ed-preview').onclick = async () => {
   const name = $('ed-name').value.trim();
   if (!name) { addSystem('先填写文件名。'); return; }
-  const blob = new Blob([$('ed-text').value], { type: 'text/plain' });
+  const blob = new Blob([editorValue()], { type: 'text/plain' });
   await previewInto($('ed-preview-box'), name, blob);
 };
 $('ed-text').addEventListener('input', () => { updateGutter(); });
 $('ed-text').addEventListener('scroll', () => { $('ed-gutter').scrollTop = $('ed-text').scrollTop; });
 $('ed-text').addEventListener('keydown', (e) => {
+  if (cmEditor) return;
   const ta = e.target;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault(); saveEditor(); return;
@@ -2026,6 +2178,7 @@ $('btn-diag').onclick = () => diag.checkDeps();
 /* ---------- boot ---------- */
 renderConvList();
 renderScopeOptions();
+renderPath();
 if (shareParam) {
   // A shared conversation may have replaced the current session.
   currentId = cur().id;
