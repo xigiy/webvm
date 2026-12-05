@@ -39,6 +39,10 @@
       <button id="btn-diag-run">依赖自检</button>
       <button id="btn-clear">清空日志</button>
     </div>
+    <div class="row" style="border-top:1px solid #1d2433">
+      <input id="cmd" placeholder="VM 命令，例如 gcc --version" style="flex:1;min-width:180px;background:#0b0f17;color:#d7dce5;border:1px solid #2b3a56;border-radius:6px;padding:5px 9px;font:inherit">
+      <button id="btn-run">执行命令</button>
+    </div>
   </section>
   <section class="card">
     <h2>日志</h2>
@@ -118,6 +122,11 @@ document.getElementById('btn-hydrate').onclick = guard('缓存 → VM', async ()
   await vm.hydrate('cache.txt', text);
 });
 document.getElementById('btn-probe').onclick = guard('FS 探针', () => vm.probe());
+document.getElementById('btn-run').onclick = guard('执行命令', () => {
+  const cmd = document.getElementById('cmd').value.trim();
+  if (!cmd) { log('[ui] 命令为空'); return; }
+  return vm.exec(cmd);
+});
 document.getElementById('btn-clear').onclick = () => { logEl.textContent = ''; };
 </script>
 </body>
