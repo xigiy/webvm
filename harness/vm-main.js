@@ -4,7 +4,7 @@
 // Web Worker without a full DOM emulation. Headless here means "no display", via
 // setCustomConsole, not "off the main thread".
 
-import { CX_URL, IMAGE_URL as DEFAULT_IMAGE } from './config.js';
+import { CX_URL, IMAGE_URL as DEFAULT_IMAGE } from './config.js?v=10';
 
 let IMAGE = (typeof localStorage !== 'undefined' && localStorage.getItem('harness-image')) || DEFAULT_IMAGE;
 export function setImage(url) {
@@ -106,9 +106,10 @@ export const vm = {
       try {
         await p.data.writeFile('/' + name, content);
       } catch (e) {
-        // DataDevice.writeFile does not overwrite; clear the old file in the guest first.
-        await this.run('rm -f ' + sq('/data/' + name));
-        await p.data.writeFile('/' + name, content);
+        // DataDevice.writeFile cannot overwrite; write a fresh temp file and cp it in the guest.
+        const tmp = '.h-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        await p.data.writeFile('/' + tmp, content);
+        await this.run('cp ' + sq('/data/' + tmp) + ' ' + sq('/data/' + name) + ' && rm -f ' + sq('/data/' + tmp));
       }
       return { name, bytes: content.length };
     });

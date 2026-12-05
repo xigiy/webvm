@@ -126,10 +126,10 @@
 </aside>
 
 <script type="module">
-import { Harness, ScriptedModel, scriptedPlan, tools } from './agent.js';
-import { OpenAIProvider } from './provider.js';
-import { initDiagnostics } from './diag.js';
-import { vm, setImage, getImage } from './vm-main.js';
+import { Harness, ScriptedModel, scriptedPlan, tools } from './agent.js?v=10';
+import { OpenAIProvider } from './provider.js?v=10';
+import { initDiagnostics } from './diag.js?v=10';
+import { vm, setImage, getImage } from './vm-main.js?v=10';
 
 const $ = (id) => document.getElementById(id);
 const transcript = $('transcript');
