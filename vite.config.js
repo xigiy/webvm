@@ -30,6 +30,7 @@ export default defineConfig({
 				{ src: 'probe-ping.txt', dest: '' },
 				{ src: 'harness/index.html', dest: 'harness' },
 				{ src: 'harness/vm-worker.js', dest: 'harness' },
+				{ src: 'harness/vm-main.js', dest: 'harness' },
 				{ src: 'login.html', dest: '' },
 				{ src: 'bpauth.html', dest: '' },
 				{ src: 'assets/', dest: '' },
