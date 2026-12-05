@@ -6,8 +6,12 @@
 
 import { CX_URL, IMAGE_URL } from './config.js';
 
-let cx = null, data = null, idb = null, booting = null, queue = Promise.resolve();
+let cx = null, data = null, idb = null, booting = null, queue = Promise.resolve(), capture = null;
 const serial = (fn) => { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; };
+const withTimeout = (p, ms, label) => Promise.race([
+  p,
+  new Promise((_, rej) => setTimeout(() => rej(new Error(label + ' timeout after ' + ms + 'ms')), ms))
+]);
 
 export const vm = {
   state: 'CACHE',
@@ -35,7 +39,9 @@ export const vm = {
         ]
       });
       cx.setCustomConsole((buf) => {
-        this.hooks.out(new TextDecoder().decode(new Uint8Array(buf)));
+        const s = new TextDecoder().decode(new Uint8Array(buf));
+        this.hooks.out(s);
+        if (capture !== null) capture += s;
       }, 80, 25);
       this.state = 'READY';
       this.hooks.status('READY');
@@ -56,12 +62,12 @@ export const vm = {
   async run(cmd, id) {
     const p = await this.boot();
     this.hooks.runStart(cmd);
-    const r = await p.cx.run('/bin/bash', ['-c', cmd], {
+    const r = await withTimeout(p.cx.run('/bin/bash', ['-c', cmd], {
       cwd: '/home/user',
       uid: 1000,
       gid: 1000,
       env: ['HOME=/home/user', 'PATH=/usr/bin:/bin:/usr/sbin:/sbin', 'TERM=xterm', 'LANG=en_US.UTF-8']
-    });
+    }), 120000, 'exec');
     this.hooks.runEnd(r.status);
     return r.status;
   },
@@ -78,17 +84,23 @@ export const vm = {
 
   probe() {
     return serial(async () => {
+      this.hooks.out('[probe] start');
       const p = await this.boot();
       await p.data.writeFile('/probe-in.txt', 'hello-from-data-device');
-      await this.run('cat /data/probe-in.txt && echo vm-wrote > /tmp/probe-out.txt', -1);
-      let text = null;
+      capture = '';
+      const code = await this.run('/bin/bash', ['-c',
+        'cat /data/probe-in.txt && echo vm-wrote > /tmp/probe-out.txt && cat /tmp/probe-out.txt'
+      ]);
+      const seen = capture || '';
+      capture = null;
+      let viaIdb = null;
       try {
         const blob = await p.idb.readFileAsBlob('/tmp/probe-out.txt');
-        text = blob ? await blob.text() : null;
+        viaIdb = blob ? (await blob.text()).trim() : null;
       } catch (e) {
         this.hooks.error('readFileAsBlob: ' + e.message);
       }
-      this.hooks.out('[probe] ' + JSON.stringify({ vmFile: text === null ? null : text.trim() }) + '\n');
+      this.hooks.out('[probe] exit=' + code + ' consoleHasWrite=' + /vm-wrote/.test(seen) + ' idb=' + JSON.stringify(viaIdb));
     });
   }
 };

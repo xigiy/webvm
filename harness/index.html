@@ -2,47 +2,62 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Harness VM 测试页</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Harness · VM 测试</title>
 <script src="../serviceWorker.js"></script>
 <style>
-  body { font: 13px/1.5 ui-monospace, monospace; margin: 0; padding: 16px; background: #111; color: #ddd; }
-  h1 { font-size: 14px; color: #8bd; margin: 0 0 8px; }
-  button { background: #234; color: #cde; border: 1px solid #456; padding: 4px 10px; margin: 2px; cursor: pointer; }
-  button:disabled { opacity: .4; cursor: default; }
-  #status { margin: 8px 0; }
-  #log { white-space: pre-wrap; background: #000; border: 1px solid #333; padding: 8px; height: 320px; overflow: auto; }
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; background: #0b0e14; color: #d7dce5; }
+  header { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid #1d2433; background: #0f1420; }
+  header h1 { font-size: 13px; margin: 0; font-weight: 600; color: #8ab4f8; }
+  .pill { padding: 2px 8px; border-radius: 999px; background: #172033; border: 1px solid #263149; font-size: 12px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; gap: 12px; }
+  .card { background: #0f1420; border: 1px solid #1d2433; border-radius: 10px; overflow: hidden; }
+  .card h2 { margin: 0; padding: 8px 12px; font-size: 12px; color: #8b98ad; border-bottom: 1px solid #1d2433; font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; }
+  button { background: #1a2233; color: #cfe0ff; border: 1px solid #2b3a56; border-radius: 6px; padding: 5px 10px; cursor: pointer; font: inherit; }
+  button:hover { background: #223049; }
+  pre { margin: 0; padding: 10px 12px; height: 260px; overflow: auto; white-space: pre-wrap; }
+  #log { background: #070a10; }
 </style>
 </head>
 <body>
-<h1>Harness Draft — 缓存态优先 / VM 按需（主线程宿主）</h1>
-<div id="status">state: ...</div>
-<div>
-  <button id="btn-write">1. 写缓存 (OPFS)</button>
-  <button id="btn-boot">2. 启动 VM</button>
-  <button id="btn-hydrate">3. 缓存 → VM</button>
-  <button id="btn-probe">4. FS 往返探针</button>
-  <button id="btn-stop">关闭 VM</button>
-</div>
-<pre id="log"></pre>
-<h2 style="font-size:12px;color:#9ab;margin:14px 0 6px">浏览器日志 / 依赖自检</h2>
-<div id="diag"></div>
+<header>
+  <h1>Harness · VM 测试</h1>
+  <span class="pill" id="p-state">state: CACHE</span>
+  <span class="pill" id="p-coi">coi: ?</span>
+</header>
+<main>
+  <section class="card">
+    <h2>操作</h2>
+    <div class="row">
+      <button id="btn-write">1. 写缓存 (OPFS)</button>
+      <button id="btn-boot">2. 启动 VM</button>
+      <button id="btn-hydrate">3. 缓存 → VM</button>
+      <button id="btn-probe">4. FS 往返探针</button>
+      <button id="btn-diag-run">依赖自检</button>
+      <button id="btn-clear">清空日志</button>
+    </div>
+  </section>
+  <section class="card">
+    <h2>日志</h2>
+    <pre id="log"></pre>
+  </section>
+  <section class="card">
+    <h2>浏览器日志 / 依赖自检</h2>
+    <div id="diag"></div>
+  </section>
+</main>
 <script type="module">
 import { vm } from './vm-main.js';
 import { initDiagnostics } from './diag.js';
 
-const diag = initDiagnostics('diag');
 const logEl = document.getElementById('log');
-const statusEl = document.getElementById('status');
-let truncated = false;
-
-const log = (s) => {
-  if (truncated) return;
-  logEl.textContent += s + '\n';
-  if (logEl.textContent.length > 12000) { truncated = true; logEl.textContent += '[log truncated]\n'; }
-  logEl.scrollTop = logEl.scrollHeight;
-  diag.add(s);
-};
-const setState = (s) => { vm.state = s; statusEl.textContent = 'state: ' + s + ' | coi: ' + crossOriginIsolated; };
+const stateEl = document.getElementById('p-state');
+const coiEl = document.getElementById('p-coi');
+const log = (s) => { logEl.textContent += s + '\n'; logEl.scrollTop = logEl.scrollHeight; };
+const setState = (s) => { stateEl.textContent = 'state: ' + s; };
 
 vm.hooks.status = (s) => { setState(s); log('[vm] ' + s); };
 vm.hooks.out = (t) => log(t.replace(/\n$/, ''));
@@ -51,11 +66,13 @@ vm.hooks.runEnd = (code) => log('[exit ' + code + ']');
 vm.hooks.error = (m) => log('[error] ' + m);
 
 (async () => {
-  if (navigator.serviceWorker) {
+  coiEl.textContent = 'coi: ' + crossOriginIsolated;
+  if (!sessionStorage.getItem('sw-reloaded') && navigator.serviceWorker) {
     try {
       await navigator.serviceWorker.register('../serviceWorker.js');
       if (!navigator.serviceWorker.controller) {
-        log('SW registered, reloading for COI...');
+        sessionStorage.setItem('sw-reloaded', '1');
+        log('SW registered, reloading for isolation...');
         setTimeout(() => location.reload(), 600);
         return;
       }
@@ -63,6 +80,15 @@ vm.hooks.error = (m) => log('[error] ' + m);
   }
   setState('CACHE');
 })();
+
+const diag = initDiagnostics('diag');
+document.getElementById('btn-diag-run').onclick = () => diag.checkDeps();
+
+const guard = (label, fn) => async () => {
+  log('[ui] ' + label);
+  try { await fn(); }
+  catch (e) { log('[error] ' + ((e && e.message) || String(e))); }
+};
 
 async function cacheDir() {
   const root = await navigator.storage.getDirectory();
@@ -78,24 +104,21 @@ async function writeCache(text) {
 async function readCache() {
   const d = await cacheDir();
   const f = await d.getFileHandle('cache.txt', { create: true });
-  return await (await f.getFile()).text();
+  return await f.getFile().then(f => f.text());
 }
 
-document.getElementById('btn-write').onclick = async () => {
+document.getElementById('btn-write').onclick = guard('写缓存', async () => {
   await writeCache('hello from OPFS cache @ ' + new Date().toISOString());
-  log('[cache] written to OPFS /harness/cache.txt');
-};
-document.getElementById('btn-boot').onclick = () => { vm.boot().catch(() => {}); };
-document.getElementById('btn-hydrate').onclick = async () => {
+  log('[cache] written /harness/cache.txt');
+});
+document.getElementById('btn-boot').onclick = guard('启动 VM', () => vm.boot());
+document.getElementById('btn-hydrate').onclick = guard('缓存 → VM', async () => {
   const text = await readCache();
   log('[cache→vm] ' + text.length + ' bytes');
-  vm.hydrate('cache.txt', text).catch(() => {});
-};
-document.getElementById('btn-probe').onclick = () => { vm.probe().catch(() => {}); };
-document.getElementById('btn-stop').onclick = () => {
-  setState('CACHE');
-  log('[vm] 主线程宿主无法真正销毁实例，仅重置状态（刷新页面才是彻底释放）');
-};
+  await vm.hydrate('cache.txt', text);
+});
+document.getElementById('btn-probe').onclick = guard('FS 探针', () => vm.probe());
+document.getElementById('btn-clear').onclick = () => { logEl.textContent = ''; };
 </script>
 </body>
 </html>
