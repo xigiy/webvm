@@ -48,10 +48,17 @@ const TOOL_SPECS = [
 
 export class OpenAIProvider {
   constructor({ baseUrl, apiKey, model, system }) {
-    this.baseUrl = (baseUrl || '').replace(/\/$/, '');
+    this.baseUrl = normalize(baseUrl);
     this.apiKey = apiKey || '';
     this.model = model || 'gpt-4o-mini';
     this.system = system || 'You are a coding agent. Inspect and modify the workspace with the provided tools. Keep replies short.';
+  }
+
+  async listModels() {
+    const r = await fetch(this.baseUrl + '/models', { headers: { authorization: 'Bearer ' + this.apiKey } });
+    if (!r.ok) await fail(r);
+    const j = await r.json();
+    return (j.data || []).map(x => x.id);
   }
 
   toOpenAI(messages) {
@@ -86,7 +93,7 @@ export class OpenAIProvider {
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + this.apiKey },
       body: JSON.stringify(body)
     });
-    if (!r.ok) throw new Error('model HTTP ' + r.status + ': ' + (await r.text()).slice(0, 300));
+    if (!r.ok) await fail(r);
     const j = await r.json();
     const msg = j.choices && j.choices[0] && j.choices[0].message;
     if (!msg) throw new Error('model returned no message');
@@ -101,4 +108,20 @@ export class OpenAIProvider {
     }
     return { type: 'final', content: msg.content || '' };
   }
+}
+
+function normalize(base) {
+  const b = (base || '').replace(/\/+$/, '');
+  if (!b) return '';
+  return /\/v\d+$/.test(b) ? b : b + '/v1';
+}
+
+async function fail(r) {
+  const t = await r.text();
+  let m = t;
+  try {
+    const j = JSON.parse(t);
+    m = (j.error && (j.error.message || j.error.code)) || j.message || t;
+  } catch (e) {}
+  throw new Error('模型接口 ' + r.status + ': ' + String(m).slice(0, 240));
 }

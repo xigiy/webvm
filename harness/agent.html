@@ -56,6 +56,7 @@
   label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
   input { width: 100%; background: #0b0f17; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; outline: none; }
   input:focus { border-color: #33507f; }
+  select { width: 100%; background: #0b0f17; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; outline: none; }
   .btn-row { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
   .tool-list { display: grid; gap: 4px; font-size: 12px; }
   .tool-list div { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed #1a2130; }
@@ -98,7 +99,11 @@
   <label>API Key</label>
   <input id="m-key" type="password" placeholder="sk-...">
   <label>Model</label>
-  <input id="m-model" placeholder="gpt-4o-mini">
+  <div style="display:flex;gap:6px">
+    <input id="m-model" placeholder="gpt-4o-mini">
+    <button id="btn-models">拉取</button>
+  </div>
+  <select id="m-model-list" style="display:none;margin-top:6px"></select>
 
   <h3>系统镜像</h3>
   <label>镜像地址（ext2，wss 或 https）</label>
@@ -254,6 +259,23 @@ const pickImage = (key) => {
 };
 $('img-debian').onclick = () => pickImage('debian');
 $('img-alpine').onclick = () => pickImage('alpine');
+
+/* model discovery */
+$('btn-models').onclick = async () => {
+  const baseUrl = $('m-base').value.trim();
+  const apiKey = $('m-key').value.trim();
+  if (!baseUrl || !apiKey) { addSystem('先填 Base URL 和 API Key'); return; }
+  try {
+    const p = new OpenAIProvider({ baseUrl, apiKey, model: '' });
+    const ids = await p.listModels();
+    const sel = $('m-model-list');
+    sel.innerHTML = ids.map(i => '<option>' + i + '</option>').join('');
+    sel.style.display = ids.length ? 'block' : 'none';
+    if (ids.length) $('m-model').value = ids[0];
+    addSystem('可用模型 ' + ids.length + ' 个: ' + ids.join(', '));
+  } catch (e) { addSystem(e.message); }
+};
+$('m-model-list').onchange = (e) => { $('m-model').value = e.target.value; };
 
 /* diagnostics */
 const diag = initDiagnostics('diag');
