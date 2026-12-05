@@ -1,6 +1,6 @@
 // Minimal Agent Harness draft.
 // Two-tier execution: cache/workspace tools run directly; sandbox tools lazily boot the VM.
-import { vm } from './vm-main.js?v=12';
+import { vm } from './vm-main.js?v=13';
 
 // --- Tier 0: browser workspace (OPFS) ---------------------------------------
 export const workspace = {

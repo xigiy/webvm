@@ -4,7 +4,7 @@
 // Web Worker without a full DOM emulation. Headless here means "no display", via
 // setCustomConsole, not "off the main thread".
 
-import { CX_URL, IMAGE_URL as DEFAULT_IMAGE } from './config.js?v=12';
+import { CX_URL, IMAGE_URL as DEFAULT_IMAGE } from './config.js?v=13';
 
 let IMAGE = (typeof localStorage !== 'undefined' && localStorage.getItem('harness-image')) || DEFAULT_IMAGE;
 export function setImage(url) {
@@ -86,6 +86,8 @@ export const vm = {
     try {
       r = await withTimeout(this._exec(p, '/bin/bash', cmd), 120000, 'exec');
     } catch (e) {
+      clearTimeout(slow);
+      if (/timeout/i.test(String((e && e.message) || e))) throw e;
       if (!this._shellFallback) {
         this._shellFallback = true;
         this.hooks.out('[vm] /bin/bash 不可用，改用 /bin/sh');
