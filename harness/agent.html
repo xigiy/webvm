@@ -174,6 +174,35 @@
 
   .bottom-nav { display: none; }
 
+  /* ---------- message menu ---------- */
+  .msg { position: relative; }
+  #transcript > .muted { position: relative; }
+  .msg-menu-btn { position: absolute; top: 4px; right: 4px; padding: 0 6px; font-size: 14px; line-height: 20px; border-radius: 6px; background: #161d28; border: 1px solid var(--line); color: var(--muted); opacity: 0; transition: opacity .14s; z-index: 2; }
+  .msg:hover .msg-menu-btn, .msg-menu-btn:focus { opacity: 1; }
+  .ctx-menu { position: fixed; z-index: 70; min-width: 172px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 9px; padding: 4px; box-shadow: 0 14px 40px rgba(0,0,0,.45); display: none; }
+  .ctx-menu.open { display: block; }
+  .ctx-menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: var(--text); padding: 6px 10px; border-radius: 6px; font-size: 12.5px; }
+  .ctx-menu button:hover { background: #1c2634; }
+  .ctx-menu button:disabled { opacity: .4; }
+  .ctx-menu .sep { height: 1px; background: var(--line); margin: 4px 6px; }
+
+  /* ---------- plugins ---------- */
+  .plugin-item { border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; margin-bottom: 7px; font-size: 12px; background: var(--panel-2); }
+  .plugin-item .row1 { display: flex; align-items: center; gap: 6px; }
+  .plugin-item .nm { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plugin-item .ver { font-size: 10px; color: var(--muted); }
+  .plugin-item .desc { color: var(--muted); margin-top: 4px; }
+  .plugin-item .perms { margin-top: 5px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .plugin-item .perm { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: #1a2230; border: 1px solid var(--line); color: var(--muted); }
+  .plugin-item .row2 { display: flex; gap: 5px; margin-top: 7px; flex-wrap: wrap; }
+  .plugin-item .row2 button { padding: 2px 8px; font-size: 11px; border-radius: 5px; }
+  .plugin-item .on { color: var(--green); }
+  .drawer.plugin { width: min(820px, 100vw); }
+  .plugin-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .plugin-head .grow { flex: 1; }
+  .plugin-timer { font-size: 11px; color: var(--amber); border: 1px solid #4a3a1e; background: #241d10; padding: 2px 8px; border-radius: 999px; }
+  .plugin-frame { width: 100%; height: calc(100vh - 150px); height: calc(100dvh - 150px); border: 1px solid var(--line-2); border-radius: 10px; background: #0b0f17; }
+
   /* ---------- responsive ---------- */
   @media (max-width: 899px) {
     .shell { display: block; }
@@ -322,6 +351,7 @@
     <button class="tab" data-panel="env">环境</button>
     <button class="tab" data-panel="tools">工具</button>
     <button class="tab" data-panel="ext">扩展</button>
+    <button class="tab" data-panel="plugins">插件</button>
     <button class="tab" data-panel="usage">用量</button>
     <button class="tab" data-panel="look">外观</button>
   </div>
@@ -396,6 +426,18 @@
     <div class="muted" style="margin-top:6px">导入后输入 /名称 触发对应 skill。</div>
   </div>
 
+  <div class="panel" data-panel="plugins">
+    <h3>插件</h3>
+    <div class="muted">插件是单文件 HTML，运行在无同源权限的沙箱 iframe 中；只能通过声明的权限调用宿主 API。当前版本只支持自包含 HTML（资源请用 data URI 内联）。</div>
+    <div class="btn-row">
+      <button id="plugin-import-btn" class="primary">导入 .zip</button>
+      <button id="plugin-sample">安装示例插件</button>
+      <input id="plugin-import" type="file" accept=".zip,application/zip" style="display:none">
+    </div>
+    <div id="plugin-list" style="margin-top:10px"></div>
+    <div class="muted" style="margin-top:8px">未启用的插件只能试用 30 秒，试用期禁止写入工作区，存储仅保存在内存中。</div>
+  </div>
+
   <div class="panel" data-panel="usage">
     <h3>用量</h3>
     <div class="usage-grid">
@@ -429,6 +471,18 @@
   <div class="term-in"><span class="muted">$</span><input id="term-cmd" placeholder="输入命令，回车执行（自动启动 VM）"></div>
 </div>
 
+<aside class="drawer plugin" id="plugin-run">
+  <div class="plugin-head">
+    <b id="plugin-run-name">插件</b>
+    <span class="plugin-timer" id="plugin-timer" style="display:none">试用 30s</span>
+    <span class="grow"></span>
+    <button id="plugin-run-close" class="icon">关闭</button>
+  </div>
+  <iframe id="plugin-frame" class="plugin-frame" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe>
+</aside>
+
+<div class="ctx-menu" id="ctx-menu"></div>
+
 <script type="module">
 import { Harness, ScriptedModel, scriptedPlan, tools, workspace, sandbox } from './agent.js?v=17';
 import { OpenAIProvider } from './provider.js?v=17';
@@ -438,6 +492,7 @@ import { webTools, webConfig } from './web.js?v=17';
 import { connectServer } from './mcp.js?v=17';
 import * as skills from './skills.js?v=17';
 import { wasm, wasmTools } from './wasm.js?v=17';
+import * as plugins from './plugins.js?v=17';
 
 Object.assign(tools, webTools);
 Object.assign(tools, wasmTools);
@@ -755,14 +810,133 @@ function fillTool(n, entry) {
 }
 function appendEntry(entry) {
   const n = makeEntry(entry);
+  n._entry = entry;
+  attachMsgMenu(n, entry);
   transcript.appendChild(n);
   const chat = document.querySelector('.chat');
   chat.scrollTop = chat.scrollHeight;
   return n;
 }
+function attachMsgMenu(node, entry) {
+  const btn = document.createElement('button');
+  btn.className = 'msg-menu-btn';
+  btn.title = '更多操作';
+  btn.textContent = '⋯';
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    const r = btn.getBoundingClientRect();
+    openCtxMenu(r.left - 150, r.bottom + 4, entry);
+  };
+  node.appendChild(btn);
+  node.addEventListener('contextmenu', (e) => {
+    if (e.target.closest('button, a, input, textarea, iframe')) return;
+    e.preventDefault();
+    openCtxMenu(e.clientX, e.clientY, entry);
+  });
+  let lp = null;
+  node.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || e.target.closest('button, a, input, textarea, iframe')) return;
+    const sx = e.clientX, sy = e.clientY;
+    lp = setTimeout(() => { lp = null; openCtxMenu(sx, sy, entry); }, 550);
+  });
+  const cancel = () => { if (lp) { clearTimeout(lp); lp = null; } };
+  node.addEventListener('pointerup', cancel);
+  node.addEventListener('pointercancel', cancel);
+  node.addEventListener('pointermove', () => { if (lp) cancel(); });
+  node.addEventListener('scroll', cancel, true);
+}
 function rebuild() {
   transcript.innerHTML = '';
   for (const e of cur().entries) appendEntry(e);
+}
+
+/* ---------- message context menu ---------- */
+const ctxMenu = $('ctx-menu');
+let ctxEntry = null;
+function closeCtxMenu() { ctxMenu.classList.remove('open'); ctxEntry = null; }
+function openCtxMenu(x, y, entry) {
+  ctxEntry = entry;
+  ctxMenu.innerHTML = '';
+  const add = (label, fn, disabled) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.disabled = !!disabled;
+    b.onclick = async () => { closeCtxMenu(); try { await fn(); } catch (e) { addSystem(String((e && e.message) || e)); } };
+    ctxMenu.appendChild(b);
+  };
+  add('复制全文', () => copyText(entryText(entry)));
+  add('复制选中', () => copyText(window.getSelection().toString()), !window.getSelection().toString());
+  if (entry && entry.t === 'assistant') add('重新生成', () => regenerate(entry));
+  const sep = document.createElement('div'); sep.className = 'sep'; ctxMenu.appendChild(sep);
+  add('撤销到这里', () => undoToEntry(entry));
+  ctxMenu.classList.add('open');
+  const w = ctxMenu.offsetWidth || 180, h = ctxMenu.offsetHeight || 120;
+  ctxMenu.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + 'px';
+  ctxMenu.style.top = Math.max(8, Math.min(y, window.innerHeight - h - 8)) + 'px';
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('#ctx-menu, .msg-menu-btn')) closeCtxMenu(); });
+document.addEventListener('scroll', () => closeCtxMenu(), true);
+window.addEventListener('resize', closeCtxMenu);
+
+function entryText(entry) {
+  if (!entry) return '';
+  if (entry.text) return entry.text;
+  if (Array.isArray(entry.steps)) {
+    return entry.steps.map(st => {
+      let s = '第 ' + st.n + ' 步';
+      if (st.think) s += '\n' + st.think;
+      for (const t of st.tools || []) s += '\n' + t.tool + ' ' + JSON.stringify(t.args || {}) + '\n' + JSON.stringify(t.result || {});
+      return s;
+    }).join('\n\n');
+  }
+  if (entry.tool) return entry.tool + '\n' + JSON.stringify(entry.args || {}) + '\n' + JSON.stringify(entry.result || {});
+  return '';
+}
+async function copyText(text) {
+  if (!text) { addSystem('没有可复制的文本。'); return; }
+  try { await navigator.clipboard.writeText(text); addSystem('已复制到剪贴板。'); }
+  catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); addSystem('已复制到剪贴板。'); }
+    catch (err) { addSystem('复制失败: ' + ((e && e.message) || e)); }
+    ta.remove();
+  }
+}
+
+async function undoToEntry(entry) {
+  if (busy) { addSystem('正在运行，先停止后再撤销。'); return; }
+  const s = cur();
+  const idx = s.entries.indexOf(entry);
+  if (idx < 0) { addSystem('找不到这条消息。'); return; }
+  let cut = idx;
+  let msgLen = null;
+  if (entry.t === 'user') {
+    msgLen = entry.msgLen;
+  } else if (entry.runId) {
+    const ui = s.entries.findIndex(e => e.t === 'user' && e.runId === entry.runId);
+    if (ui >= 0) { cut = ui; msgLen = s.entries[ui].msgLen; }
+  }
+  let runId = entry.runId || (s.entries[cut] && s.entries[cut].runId) || '';
+  if (msgLen === null) {
+    for (let i = cut - 1; i >= 0; i--) {
+      if (s.entries[i].t === 'user' && s.entries[i].msgLen !== undefined) { msgLen = s.entries[i].msgLen; break; }
+    }
+  }
+  if (!confirm('撤销到这里？将删除这条消息及之后的内容' + (runId ? '（调用产生的文件会尝试回退）' : '') + '。')) return;
+  if (runId) {
+    const map = snapStore.get(s.id);
+    const arr = map && map.get(runId);
+    if (arr && arr.length) {
+      try { await workspace.restore(arr[0].files); } catch (e) {}
+    }
+  }
+  s.entries = s.entries.slice(0, cut);
+  if (msgLen !== null) s.messages = (s.messages || []).slice(0, msgLen);
+  saveSessions(); rebuild();
+  if (entry.t === 'user' && entry.text) { input.value = entry.text; input.focus(); }
+  addSystem('已撤销到选定位置。');
 }
 
 /* ---------- step snapshots (undo) ---------- */
@@ -1091,8 +1265,9 @@ input.addEventListener('keydown', (e) => {
 
 /* ---------- drawers / nav ---------- */
 const overlay = $('overlay');
-const drawers = ['drawer', 'files', 'editor', 'lab'];
+const drawers = ['drawer', 'files', 'editor', 'lab', 'plugin-run'];
 function closeAll() {
+  stopPlugin();
   for (const id of drawers) $(id).classList.remove('open');
   $('sidebar').classList.remove('open');
   $('term').classList.remove('open');
@@ -1629,6 +1804,136 @@ $('skill-import').onchange = async (e) => {
   }
 };
 
+/* ---------- plugins ---------- */
+let pluginRuntime = null;
+let pluginRunTimer = null;
+let pluginRunning = null;
+
+function renderPlugins() {
+  const box = $('plugin-list');
+  const list = plugins.listPlugins();
+  box.innerHTML = '';
+  if (!list.length) {
+    box.innerHTML = '<div class="muted">还没有安装插件。导入一个包含 plugin.json 与 index.html 的 zip，或先安装示例。</div>';
+    return;
+  }
+  for (const p of list) {
+    const d = document.createElement('div');
+    d.className = 'plugin-item';
+    const row1 = document.createElement('div'); row1.className = 'row1';
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.name;
+    const ver = document.createElement('span'); ver.className = 'ver'; ver.textContent = 'v' + (p.version || '0.1.0');
+    const st = document.createElement('span'); st.className = 'muted ' + (p.enabled ? 'on' : ''); st.textContent = p.enabled ? '已启用' : '未启用';
+    row1.append(nm, ver, st);
+    const desc = document.createElement('div'); desc.className = 'desc'; desc.textContent = p.description || '无说明';
+    const perms = document.createElement('div'); perms.className = 'perms';
+    if (!(p.permissions || []).length) {
+      perms.innerHTML = '<span class="perm">无额外权限</span>';
+    } else {
+      for (const perm of p.permissions) {
+        const s = document.createElement('span'); s.className = 'perm'; s.textContent = perm; perms.appendChild(s);
+      }
+    }
+    const row2 = document.createElement('div'); row2.className = 'row2';
+    if (p.enabled) {
+      const open = document.createElement('button'); open.textContent = '打开'; open.onclick = () => runPlugin(p, false);
+      const off = document.createElement('button'); off.textContent = '停用';
+      off.onclick = async () => { await plugins.setEnabled(p.id, false); renderPlugins(); addSystem('插件 ' + p.name + ' 已停用。'); };
+      row2.append(open, off);
+    } else {
+      const trial = document.createElement('button'); trial.className = 'primary';
+      trial.textContent = '试用 ' + (p.trialSeconds || 30) + 's';
+      trial.onclick = () => runPlugin(p, true);
+      const on = document.createElement('button'); on.textContent = '启用';
+      on.onclick = async () => { await plugins.setEnabled(p.id, true); renderPlugins(); addSystem('插件 ' + p.name + ' 已启用。'); };
+      row2.append(trial, on);
+    }
+    const del = document.createElement('button'); del.textContent = '删除';
+    del.onclick = async () => {
+      if (!confirm('删除插件 ' + p.name + '？其插件存储也会清除。')) return;
+      if (pluginRunning && pluginRunning.id === p.id) stopPlugin();
+      await plugins.deletePlugin(p.id);
+      renderPlugins();
+      addSystem('已删除插件 ' + p.name + '。');
+    };
+    row2.appendChild(del);
+    d.append(row1, desc, perms, row2);
+    box.appendChild(d);
+  }
+}
+
+async function runPlugin(p, trial) {
+  stopPlugin();
+  let html;
+  try { html = await plugins.loadPluginHtml(p.id); }
+  catch (e) { addSystem('读取插件失败: ' + ((e && e.message) || e)); return; }
+  const frame = $('plugin-frame');
+  const seconds = Math.min(120, Math.max(10, Number(p.trialSeconds) || 30));
+  $('plugin-run-name').textContent = p.name;
+  const timerEl = $('plugin-timer');
+  if (trial) { timerEl.style.display = ''; timerEl.textContent = '试用 ' + seconds + 's'; }
+  else { timerEl.style.display = 'none'; }
+  pluginRunning = p;
+  show($('plugin-run'));
+  frame.srcdoc = plugins.buildPluginDocument(html, p, { trial });
+  try {
+    pluginRuntime = await plugins.createRuntime(p, frame, {
+      trial,
+      onNotify: (t) => addSystem('[' + p.name + '] ' + t),
+      onPrompt: (t) => { closeAll(); input.value = t; input.focus(); },
+      onClose: () => closeAll()
+    });
+  } catch (e) {
+    addSystem('插件启动失败: ' + ((e && e.message) || e));
+    return;
+  }
+  if (trial) {
+    let left = seconds;
+    pluginRunTimer = setInterval(() => {
+      left -= 1;
+      timerEl.textContent = '试用 ' + left + 's';
+      if (left <= 0) {
+        stopPlugin();
+        closeAll();
+        addSystem('插件 ' + p.name + ' 试用结束，已自动停止。可在“设置 → 插件”中启用。');
+      }
+    }, 1000);
+  }
+}
+
+function stopPlugin() {
+  if (pluginRunTimer) { clearInterval(pluginRunTimer); pluginRunTimer = null; }
+  if (pluginRuntime) { try { pluginRuntime.destroy(); } catch (e) {} pluginRuntime = null; }
+  pluginRunning = null;
+  const frame = $('plugin-frame');
+  if (frame) frame.srcdoc = '';
+  const pr = $('plugin-run');
+  if (pr) pr.classList.remove('open');
+}
+
+$('plugin-import-btn').onclick = () => $('plugin-import').click();
+$('plugin-import').onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  addSystem('导入插件 ' + f.name + '…');
+  try {
+    const p = await plugins.importPluginZip(f);
+    renderPlugins();
+    addSystem('已导入插件：' + p.name + '（' + (p.permissions.length ? '权限 ' + p.permissions.join(', ') : '无额外权限') + '）。');
+  } catch (err) {
+    addSystem('插件导入失败: ' + ((err && err.message) || err));
+  }
+};
+$('plugin-sample').onclick = async () => {
+  try {
+    const p = await plugins.installSample();
+    renderPlugins();
+    addSystem('已安装示例插件，可在列表里试用。');
+  } catch (e) { addSystem('安装示例失败: ' + ((e && e.message) || e)); }
+};
+$('plugin-run-close').onclick = () => closeAll();
+
 /* ---------- image / model discovery ---------- */
 $('m-image').addEventListener('change', () => {
   try { setImage($('m-image').value.trim()); addSystem('镜像已更新，刷新页面后生效。'); }
@@ -1731,6 +2036,7 @@ if (shareParam) {
 rebuild();
 renderMcp();
 renderSkills();
+renderPlugins();
 renderUsage();
 setSandbox('CACHE');
 updateGutter();

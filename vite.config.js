@@ -38,6 +38,7 @@ export default defineConfig({
 				{ src: 'harness/mcp.js', dest: 'harness' },
 				{ src: 'harness/skills.js', dest: 'harness' },
 				{ src: 'harness/wasm.js', dest: 'harness' },
+				{ src: 'harness/plugins.js', dest: 'harness' },
 				{ src: 'harness/vm-worker.js', dest: 'harness' },
 				{ src: 'harness/vm-main.js', dest: 'harness' },
 				{ src: 'login.html', dest: '' },
