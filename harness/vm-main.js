@@ -57,11 +57,11 @@ export const vm = {
       return { cx, data, idb };
     })();
     try {
-      return await booting;
+      return await withTimeout(booting, 150000, 'boot');
     } catch (e) {
       this.state = 'DEGRADED';
       this.hooks.status('DEGRADED');
-      this.hooks.error((e && e.message) || String(e));
+      this.hooks.error(((e && e.message) || String(e)) + ' — 低内存设备请关闭其他标签，或在设置里改用 Alpine 镜像');
       throw e;
     } finally {
       booting = null;
