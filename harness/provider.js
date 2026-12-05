@@ -1,57 +1,20 @@
 // Model provider abstraction.
-// The harness loop only needs provider.next(messages) -> { type:'tool'|'final', ... }.
+// The harness loop only needs provider.next(messages, tools, signal) -> { type:'tool'|'final', ... }.
 // This adapter speaks OpenAI-compatible Chat Completions with function calling.
 // If your provider blocks browser CORS, route it through a proxy first.
 
-const TOOL_SPECS = [
-  {
-    type: 'function',
-    function: {
-      name: 'fs_write',
-      description: 'Write a text file into the browser workspace (OPFS).',
-      parameters: { type: 'object', properties: { name: { type: 'string' }, text: { type: 'string' } }, required: ['name', 'text'] }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'fs_read',
-      description: 'Read a text file from the browser workspace.',
-      parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'fs_list',
-      description: 'List files in the browser workspace.',
-      parameters: { type: 'object', properties: {} }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'sandbox_hydrate',
-      description: 'Copy a workspace file into the Linux sandbox under /data (boots the sandbox if needed).',
-      parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] }
-    }
-  },
-  {
-    type: 'function',
-    function: {
-      name: 'sandbox_exec',
-      description: 'Run a shell command inside the Linux sandbox and return its exit code.',
-      parameters: { type: 'object', properties: { cmd: { type: 'string' } }, required: ['cmd'] }
-    }
-  }
-];
+const DEFAULT_SYSTEM = [
+  'You are a capable coding agent running in a browser with a Linux sandbox and a persistent workspace.',
+  'Use the provided tools to inspect and modify files, run commands, search the web when needed.',
+  'Prefer doing work with tools instead of guessing. Keep final replies short; use markdown when helpful.'
+].join(' ');
 
 export class OpenAIProvider {
   constructor({ baseUrl, apiKey, model, system, reasoningEffort }) {
     this.baseUrl = normalize(baseUrl);
     this.apiKey = apiKey || '';
     this.model = model || 'gpt-4o-mini';
-    this.system = system || 'You are a coding agent. Inspect and modify the workspace with the provided tools. Keep replies short and use markdown when helpful.';
+    this.system = system || DEFAULT_SYSTEM;
     this.reasoningEffort = reasoningEffort || '';
   }
 
@@ -71,7 +34,7 @@ export class OpenAIProvider {
           tool_calls: [{
             id: m.toolCall.id,
             type: 'function',
-            function: { name: m.toolCall.name.replace('.', '_'), arguments: JSON.stringify(m.toolCall.args || {}) }
+            function: { name: toApiName(m.toolCall.name), arguments: JSON.stringify(m.toolCall.args || {}) }
           }]
         };
       }
@@ -82,19 +45,21 @@ export class OpenAIProvider {
     });
   }
 
-  async next(messages) {
+  async next(messages, tools, signal) {
+    const { specs, names } = toolSpecsFor(tools || {});
     const body = {
       model: this.model,
       messages: [{ role: 'system', content: this.system }, ...this.toOpenAI(messages)],
-      tools: TOOL_SPECS,
       tool_choice: 'auto'
     };
+    if (specs.length) body.tools = specs;
     if (this.reasoningEffort) body.reasoning_effort = this.reasoningEffort;
     for (let attempt = 0; ; attempt++) {
       const r = await fetch(this.baseUrl + '/chat/completions', {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: 'Bearer ' + this.apiKey },
-        body: JSON.stringify(body)
+        body: JSON.stringify(body),
+        signal
       });
       if (r.ok) {
         const j = await r.json();
@@ -104,9 +69,16 @@ export class OpenAIProvider {
           const tc = msg.tool_calls[0];
           let args = {};
           try { args = JSON.parse(tc.function.arguments || '{}'); } catch (e) {}
-          return { type: 'tool', tool: tc.function.name.replace('_', '.'), args, callId: tc.id, thinking: thinkingOf(msg) };
+          return {
+            type: 'tool',
+            tool: names[tc.function.name] || tc.function.name.replace(/_/g, '.'),
+            args,
+            callId: tc.id,
+            thinking: thinkingOf(msg),
+            usage: j.usage
+          };
         }
-        return { type: 'final', content: msg.content || '', thinking: thinkingOf(msg) };
+        return { type: 'final', content: msg.content || '', thinking: thinkingOf(msg), usage: j.usage };
       }
       const text = await r.text();
       if (attempt < 2 && (r.status === 429 || r.status >= 500)) {
@@ -116,6 +88,29 @@ export class OpenAIProvider {
       throw new Error('模型接口 ' + r.status + ': ' + errorMessage(text));
     }
   }
+}
+
+export function toApiName(name) {
+  return String(name).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+}
+
+export function toolSpecsFor(tools) {
+  const names = {};
+  const specs = [];
+  for (const [name, def] of Object.entries(tools)) {
+    const api = toApiName(name);
+    if (names[api]) continue;
+    names[api] = name;
+    specs.push({
+      type: 'function',
+      function: {
+        name: api,
+        description: def && def.description ? String(def.description).slice(0, 1024) : name,
+        parameters: (def && def.parameters) || { type: 'object', properties: {} }
+      }
+    });
+  }
+  return { specs, names };
 }
 
 function normalize(base) {

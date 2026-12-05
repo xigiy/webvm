@@ -83,6 +83,18 @@
   #term-out { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; font: 12px/1.5 ui-monospace, Menlo, monospace; color: #c7d3e6; }
   .term-in { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); }
   .term-in input { flex: 1; background: #0b0f17; }
+
+  .msg .meta { margin-top: 7px; font-size: 11px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .msg .meta button { padding: 1px 8px; font-size: 11px; border-radius: 5px; background: #131a28; border-color: var(--line); }
+  .file-item { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; margin-bottom: 5px; font-size: 12px; }
+  .file-item .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-item button { padding: 2px 7px; font-size: 11px; }
+  .mcp-item { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 6px; font-size: 12px; }
+  .mcp-item .row1 { display: flex; align-items: center; gap: 6px; }
+  .mcp-item .nm { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mcp-item .url { color: var(--muted); word-break: break-all; margin-top: 3px; font-size: 11px; }
+  .mcp-item button { padding: 2px 8px; font-size: 11px; }
+  #file-preview, #vm-data { max-height: 220px; overflow: auto; background: #070a10; border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 10px 0 0; font: 11px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
   @media (max-width: 560px) { .brand { font-size: 13px; } .chat { padding: 12px 10px 4px; } .term { height: 48vh; } }
 </style>
 </head>
@@ -94,6 +106,7 @@
     <span class="pill" id="s-coi">coi: ?</span>
     <span class="grow"></span>
     <button id="btn-conv" class="icon">对话</button>
+    <button id="btn-files" class="icon">文件</button>
     <button id="btn-term" class="icon">终端</button>
     <button id="btn-demo" class="icon">演示</button>
     <button id="btn-settings" class="icon">设置</button>
@@ -113,6 +126,32 @@
   <h2>对话 <button id="conv-close" class="icon">关闭</button></h2>
   <div class="btn-row" style="margin-top:0"><button id="btn-new-conv">+ 新对话</button></div>
   <div id="conv-list" style="margin-top:12px"></div>
+  <h3>导入 / 导出</h3>
+  <div class="btn-row" style="margin-top:0">
+    <button id="btn-export">导出全部会话</button>
+    <button id="btn-import">导入会话</button>
+    <input id="import-file" type="file" accept=".json,application/json" style="display:none">
+  </div>
+</aside>
+
+<aside class="drawer" id="files">
+  <h2>文件 <button id="files-close" class="icon">关闭</button></h2>
+  <h3>工作区（浏览器 OPFS）</h3>
+  <div class="btn-row" style="margin-top:0">
+    <button id="ws-refresh">刷新</button>
+    <button id="ws-upload-btn">上传文件</button>
+    <input id="ws-upload" type="file" multiple style="display:none">
+  </div>
+  <div id="ws-files" style="margin-top:10px"></div>
+  <pre id="file-preview" style="display:none"></pre>
+  <h3>沙箱 /data</h3>
+  <div class="btn-row" style="margin-top:0">
+    <button id="vm-list">查看 /data</button>
+    <button id="vm-pull-btn">拉取到工作区</button>
+  </div>
+  <label>要拉取的文件名</label>
+  <input id="vm-pull-name" placeholder="例如 hello.txt">
+  <pre id="vm-data" style="display:none"></pre>
 </aside>
 
 <aside class="drawer" id="drawer">
@@ -141,6 +180,38 @@
   </div>
   <div class="muted" style="margin-top:6px">Alpine 没有 bash/apt，shell 会自动回退 /bin/sh。修改后刷新生效。</div>
 
+  <h3>联网搜索</h3>
+  <label>服务</label>
+  <select id="m-web-provider">
+    <option value="jina">Jina（阅读代理，无需 Key 也可试）</option>
+    <option value="tavily">Tavily</option>
+  </select>
+  <label>API Key <span class="muted">（可选）</span></label>
+  <input id="m-web-key" type="password" placeholder="tvly-... 或 jina key">
+
+  <h3>工具审批</h3>
+  <label style="display:flex;align-items:center;gap:8px;margin-top:0">
+    <input id="m-approval" type="checkbox" style="width:auto"> 每次工具调用前询问
+  </label>
+
+  <h3>MCP 服务器</h3>
+  <div id="mcp-list"></div>
+  <label>名称</label>
+  <input id="mcp-name" placeholder="my-server">
+  <label>URL（Streamable HTTP）</label>
+  <input id="mcp-url" placeholder="https://example.com/mcp">
+  <label>Token <span class="muted">（可选）</span></label>
+  <input id="mcp-token" type="password">
+  <div class="btn-row"><button id="mcp-add">添加服务器</button></div>
+
+  <h3>Skills</h3>
+  <div class="btn-row" style="margin-top:0">
+    <button id="skill-import-btn">导入 .zip</button>
+    <input id="skill-import" type="file" accept=".zip,application/zip" style="display:none">
+  </div>
+  <div id="skill-list" style="margin-top:8px"></div>
+  <div class="muted" style="margin-top:6px">导入后输入 /名称 触发对应 skill。</div>
+
   <h3>工具</h3>
   <div class="tool-list" id="tool-list"></div>
 
@@ -158,10 +229,15 @@
 </div>
 
 <script type="module">
-import { Harness, ScriptedModel, scriptedPlan, tools } from './agent.js?v=14';
-import { OpenAIProvider } from './provider.js?v=14';
-import { initDiagnostics } from './diag.js?v=14';
-import { vm, setImage, getImage } from './vm-main.js?v=14';
+import { Harness, ScriptedModel, scriptedPlan, tools, workspace, sandbox } from './agent.js?v=15';
+import { OpenAIProvider } from './provider.js?v=15';
+import { initDiagnostics } from './diag.js?v=15';
+import { vm, setImage, getImage } from './vm-main.js?v=15';
+import { webTools, webConfig } from './web.js?v=15';
+import { connectServer } from './mcp.js?v=15';
+import * as skills from './skills.js?v=15';
+
+Object.assign(tools, webTools);
 
 const $ = (id) => document.getElementById(id);
 const transcript = $('transcript');
@@ -177,16 +253,30 @@ const restoreSettings = () => {
   $('m-key').value = settings.key || '';
   $('m-model').value = settings.model || '';
   $('m-effort').checked = !!settings.effort;
+  $('m-approval').checked = !!settings.approval;
+  $('m-web-provider').value = settings.webProvider || 'jina';
+  $('m-web-key').value = settings.webKey || '';
   $('m-image').value = getImage();
+  webConfig.provider = settings.webProvider || 'jina';
+  webConfig.key = settings.webKey || '';
 };
 const saveSettings = () => {
-  settings = { base: $('m-base').value, key: $('m-key').value, model: $('m-model').value, effort: $('m-effort').checked };
+  settings = {
+    base: $('m-base').value, key: $('m-key').value, model: $('m-model').value,
+    effort: $('m-effort').checked, approval: $('m-approval').checked,
+    webProvider: $('m-web-provider').value, webKey: $('m-web-key').value
+  };
   localStorage.setItem(SET_KEY, JSON.stringify(settings));
+  webConfig.provider = settings.webProvider;
+  webConfig.key = settings.webKey;
 };
 for (const id of ['m-base', 'm-key', 'm-model']) {
   $('m-' + id.split('-')[1]).addEventListener('input', saveSettings);
 }
-$('m-effort').addEventListener('change', saveSettings);
+for (const id of ['m-effort', 'm-approval', 'm-web-provider', 'm-web-key']) {
+  $(id).addEventListener('change', saveSettings);
+  $(id).addEventListener('input', saveSettings);
+}
 restoreSettings();
 
 /* ---------- sessions ---------- */
@@ -251,6 +341,14 @@ function md(s) {
 }
 
 /* ---------- entry rendering ---------- */
+function statsText(m) {
+  if (!m) return '';
+  const parts = [];
+  if (m.steps) parts.push(m.steps + ' 步');
+  if (m.ms) parts.push((m.ms / 1000).toFixed(1) + 's');
+  if (m.tokens) parts.push((m.tokens >= 1000 ? (m.tokens / 1000).toFixed(1) + 'k' : m.tokens) + ' tokens');
+  return parts.join(' · ');
+}
 function makeEntry(entry) {
   if (entry.t === 'user') {
     const n = document.createElement('div');
@@ -263,7 +361,20 @@ function makeEntry(entry) {
     const n = document.createElement('div');
     n.className = 'msg';
     n.innerHTML = '<div class="avatar">AI</div><div class="bubble"></div>';
-    n.querySelector('.bubble').innerHTML = md(entry.text);
+    const bubble = n.querySelector('.bubble');
+    bubble.innerHTML = md(entry.text);
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    const span = document.createElement('span');
+    span.textContent = statsText(entry.meta);
+    meta.appendChild(span);
+    if (entry.task) {
+      const b = document.createElement('button');
+      b.textContent = '重新生成';
+      b.onclick = () => regenerate(entry);
+      meta.appendChild(b);
+    }
+    if (meta.textContent || entry.task) bubble.appendChild(meta);
     return n;
   }
   if (entry.t === 'thinking') {
@@ -278,6 +389,13 @@ function makeEntry(entry) {
     n.className = 'muted';
     n.style.paddingLeft = '38px';
     n.textContent = entry.text;
+    if (entry.retry) {
+      const b = document.createElement('button');
+      b.textContent = '重试';
+      b.style.marginLeft = '8px';
+      b.onclick = () => regenerate(entry);
+      n.appendChild(b);
+    }
     return n;
   }
   const n = document.createElement('div');
@@ -293,7 +411,8 @@ function fillTool(n, entry) {
   tag.className = 'tag' + (entry.needs ? ' sandbox' : '');
   n.querySelector('.in').textContent = JSON.stringify(entry.args || {}, null, 2);
   if (entry.result !== undefined && entry.result !== null) {
-    n.querySelector('.head span:last-child').textContent = 'done';
+    const head = n.querySelector('.head span:last-child');
+    head.textContent = entry.result && entry.result.denied ? 'denied' : 'done';
     const out = n.querySelector('.out');
     out.style.display = 'block';
     out.textContent = JSON.stringify(entry.result, null, 2);
@@ -322,37 +441,74 @@ vm.hooks.status = setSandbox;
 vm.hooks.error = (m) => addSystem('VM: ' + m);
 $('s-coi').textContent = 'coi: ' + crossOriginIsolated;
 
-function addSystem(text, persist = true) {
-  const en = { t: 'system', text };
+function addSystem(text, extra = {}, persist = true) {
+  const en = { t: 'system', text, ...extra };
   if (persist) { cur().entries.push(en); saveSessions(); }
   appendEntry(en);
 }
 
 /* ---------- run ---------- */
 let liveTool = null;
-async function run(model, task) {
+let abortCtrl = null;
+
+const setBusyUI = (on) => {
+  const b = $('btn-send');
+  b.textContent = on ? '停止' : '发送';
+  b.style.background = on ? '#3a1e24' : '';
+  b.style.borderColor = on ? '#6b2b34' : '';
+  $('btn-demo').disabled = on;
+};
+
+function currentProvider() {
+  return new OpenAIProvider({
+    baseUrl: $('m-base').value.trim(),
+    apiKey: $('m-key').value.trim(),
+    model: $('m-model').value.trim() || 'gpt-4o-mini',
+    reasoningEffort: $('m-effort').checked ? 'medium' : ''
+  });
+}
+
+function defaultApprove() {
+  if (!$('m-approval').checked) return null;
+  return async (name, args) =>
+    window.confirm('允许执行工具：' + name + '\n\n' + JSON.stringify(args || {}).slice(0, 400));
+}
+
+async function startRun(task, opts = {}) {
   if (busy) return;
   busy = true;
-  $('btn-send').disabled = true;
-  $('btn-demo').disabled = true;
+  abortCtrl = new AbortController();
+  liveTool = null;
+  setBusyUI(true);
   const s = cur();
-  if (!s.title || s.title === '新对话') s.title = task.slice(0, 24);
-  const ue = { t: 'user', text: task };
-  s.entries.push(ue); appendEntry(ue); renderConvList(); saveSessions();
+  const rid = opts.runId || ('r' + Date.now().toString(36));
+  let userEntry = opts.userEntry || null;
+  if (!userEntry) {
+    if (!s.title || s.title === '新对话') s.title = (opts.title || task).slice(0, 24);
+    userEntry = { t: 'user', text: task, runId: rid, msgLen: (s.messages || []).length };
+    s.entries.push(userEntry); appendEntry(userEntry); renderConvList();
+  }
+  saveSessions();
   try {
     const h = new Harness({
-      model,
+      model: opts.model || currentProvider(),
       history: s.messages || [],
+      signal: abortCtrl.signal,
+      approve: opts.skipApproval ? null : defaultApprove(),
       onEvent: (e) => {
         if (e.type === 'thinking') {
-          const en = { t: 'thinking', text: e.content };
+          const en = { t: 'thinking', text: e.content, runId: rid };
           s.entries.push(en); appendEntry(en);
         } else if (e.type === 'tool-start') {
-          const en = { t: 'tool', tool: e.tool, args: e.args, needs: e.requiresSandbox, result: null };
+          const en = { t: 'tool', tool: e.tool, args: e.args, needs: e.requiresSandbox, result: null, runId: rid };
           s.entries.push(en);
           liveTool = { en, node: appendEntry(en) };
         } else if (e.type === 'tool-end' && liveTool) {
           liveTool.en.result = e.result;
+          fillTool(liveTool.node, liveTool.en);
+          saveSessions();
+        } else if (e.type === 'tool-denied' && liveTool) {
+          liveTool.en.result = { denied: true };
           fillTool(liveTool.node, liveTool.en);
           saveSessions();
         }
@@ -360,55 +516,305 @@ async function run(model, task) {
     });
     const r = await h.run(task);
     s.messages = r.messages || s.messages;
-    const en = { t: 'assistant', text: r.result || '(空结果)' };
+    const en = { t: 'assistant', text: r.result || '(空结果)', meta: r.stats, runId: rid, task, msgLen: userEntry.msgLen };
     s.entries.push(en); appendEntry(en);
   } catch (e) {
-    const en = { t: 'system', text: 'agent 出错: ' + ((e && e.message) || String(e)) };
-    s.entries.push(en); appendEntry(en);
+    if (e && e.name === 'AbortError') {
+      addSystem('已停止。', { runId: rid });
+    } else {
+      addSystem('agent 出错: ' + ((e && e.message) || String(e)), { runId: rid, task, msgLen: userEntry.msgLen, retry: true });
+    }
   } finally {
     saveSessions();
     busy = false;
-    $('btn-send').disabled = false;
-    $('btn-demo').disabled = false;
+    abortCtrl = null;
+    setBusyUI(false);
   }
 }
 
-/* ---------- tools list ---------- */
-$('tool-list').innerHTML = Object.entries(tools)
-  .map(([n, t]) => `<div><span>${n}</span><span class="tag ${t.requiresSandbox ? 'sandbox' : ''}">${t.requiresSandbox ? 'sandbox' : 'cache'}</span></div>`)
-  .join('');
+async function regenerate(entry) {
+  if (busy) return;
+  const s = cur();
+  const rid = entry.runId;
+  const idx = s.entries.findIndex(e => e.t === 'user' && e.runId === rid);
+  if (idx < 0) { addSystem('找不到对应的用户消息，无法重试。'); return; }
+  const user = s.entries[idx];
+  s.entries = s.entries.slice(0, idx + 1);
+  s.messages = (s.messages || []).slice(0, user.msgLen || 0);
+  saveSessions(); rebuild();
+  await startRun(entry.task, { userEntry: user, runId: rid });
+}
 
-$('btn-demo').onclick = () => run(new ScriptedModel(scriptedPlan()), '演示：缓存写入 → 沙箱执行');
+/* ---------- tools list ---------- */
+function renderToolList() {
+  $('tool-list').innerHTML = Object.entries(tools)
+    .map(([n, t]) => `<div><span>${n}</span><span class="tag ${t.requiresSandbox ? 'sandbox' : ''}">${t.requiresSandbox ? 'sandbox' : 'cache'}</span></div>`)
+    .join('');
+}
+renderToolList();
+
+$('btn-demo').onclick = () => startRun('演示：缓存写入 → 沙箱执行', {
+  model: new ScriptedModel(scriptedPlan()), skipApproval: true
+});
 
 $('btn-send').onclick = () => {
-  const task = input.value.trim();
-  if (!task) return;
-  const baseUrl = $('m-base').value.trim();
-  const apiKey = $('m-key').value.trim();
-  const model = $('m-model').value.trim() || 'gpt-4o-mini';
-  if (!baseUrl || !apiKey) { addSystem('先在设置里填写 Base URL 和 API Key，或点“演示”。'); openDrawer(); return; }
-  input.value = '';
-  const provider = new OpenAIProvider({
-    baseUrl, apiKey, model,
-    reasoningEffort: $('m-effort').checked ? 'medium' : ''
-  });
-  run(provider, task);
+  if (busy) { if (abortCtrl) abortCtrl.abort(); return; }
+  sendTask();
 };
+
+async function sendTask() {
+  let task = input.value.trim();
+  if (!task) return;
+  const original = task;
+  if (task.startsWith('/')) {
+    const name = task.slice(1).split(/\s+/)[0];
+    const skill = skills.listSkills().find(s => s.name === name || s.id === name);
+    if (skill) {
+      const rest = task.slice(1 + name.length).trim();
+      task = skills.buildSkillPrompt(skill) + '\n\n用户请求：' + (rest || '按上述 skill 说明执行。');
+      if (skill.hasTools) {
+        try {
+          Object.assign(tools, await skills.loadSkillTools(skill));
+          renderToolList();
+        } catch (e) { addSystem(e.message); }
+      }
+    }
+  }
+  if (!$('m-base').value.trim() || !$('m-key').value.trim()) {
+    addSystem('先在设置里填写 Base URL 和 API Key，或点“演示”。');
+    openDrawer();
+    return;
+  }
+  input.value = '';
+  await startRun(task, { title: original });
+}
 input.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('btn-send').click(); }
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!busy) $('btn-send').click(); }
 });
 
 /* ---------- drawers ---------- */
 const overlay = $('overlay');
 const openDrawer = () => { $('drawer').classList.add('open'); overlay.classList.add('show'); };
-const openConv = () => { $('conv').classList.add('open'); overlay.classList.add('show'); };
-const closeDrawers = () => { $('drawer').classList.remove('open'); $('conv').classList.remove('open'); overlay.classList.remove('show'); };
+const openConv = () => { renderConvList(); $('conv').classList.add('open'); overlay.classList.add('show'); };
+const openFiles = () => { $('files').classList.add('open'); overlay.classList.add('show'); renderFiles(); };
+const closeDrawers = () => {
+  $('drawer').classList.remove('open');
+  $('conv').classList.remove('open');
+  $('files').classList.remove('open');
+  overlay.classList.remove('show');
+};
 $('btn-settings').onclick = openDrawer;
 $('btn-close').onclick = closeDrawers;
-$('btn-conv').onclick = () => { renderConvList(); openConv(); };
+$('btn-conv').onclick = openConv;
 $('conv-close').onclick = closeDrawers;
+$('btn-files').onclick = openFiles;
+$('files-close').onclick = closeDrawers;
 overlay.onclick = closeDrawers;
 $('btn-new-conv').onclick = () => { newSession(); closeDrawers(); };
+
+/* ---------- session export / import ---------- */
+function downloadBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+$('btn-export').onclick = () => {
+  const payload = { v: 1, exportedAt: new Date().toISOString(), currentId, sessions };
+  downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), 'harness-sessions.json');
+};
+$('btn-import').onclick = () => $('import-file').click();
+$('import-file').onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    const incoming = Array.isArray(j) ? j : (j.sessions || []);
+    const known = new Set(sessions.map(s => s.id));
+    let added = 0;
+    for (const s of incoming) {
+      if (!s || !s.id || known.has(s.id) || !Array.isArray(s.entries)) continue;
+      sessions.push(s); known.add(s.id); added++;
+    }
+    sessions = sessions.slice(0, 20);
+    saveSessions(); renderConvList(); rebuild();
+    addSystem('已导入 ' + added + ' 个会话。');
+  } catch (err) {
+    addSystem('导入失败: ' + ((err && err.message) || err));
+  }
+};
+
+/* ---------- files ---------- */
+const humanSize = (n) => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+
+async function renderFiles() {
+  const box = $('ws-files');
+  box.textContent = '读取中…';
+  try {
+    const files = await workspace.list();
+    box.innerHTML = '';
+    if (!files.length) { box.innerHTML = '<div class="muted">工作区为空，点击“上传文件”或让 agent 写入。</div>'; return; }
+    for (const f of files) {
+      const d = document.createElement('div');
+      d.className = 'file-item';
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = f.name; nm.title = f.name;
+      const sz = document.createElement('span'); sz.className = 'muted'; sz.textContent = humanSize(f.size);
+      const pv = document.createElement('button'); pv.textContent = '预览'; pv.onclick = () => previewFile(f.name);
+      const dl = document.createElement('button'); dl.textContent = '下载'; dl.onclick = () => downloadFile(f.name);
+      const rm = document.createElement('button'); rm.textContent = '删除'; rm.onclick = async () => {
+        if (!confirm('删除工作区文件 ' + f.name + '?')) return;
+        try { await workspace.remove(f.name); previewHide(); renderFiles(); }
+        catch (e) { addSystem('删除失败: ' + e.message); }
+      };
+      d.append(nm, sz, pv, dl, rm);
+      box.appendChild(d);
+    }
+  } catch (e) { box.textContent = '读取失败: ' + (e.message || e); }
+}
+
+function previewHide() { const p = $('file-preview'); p.style.display = 'none'; p.textContent = ''; }
+async function previewFile(name) {
+  try {
+    const blob = await workspace.file(name);
+    const p = $('file-preview');
+    p.style.display = 'block';
+    if (blob.size > 300000) { p.textContent = '文件较大（' + humanSize(blob.size) + '），请直接下载查看。'; return; }
+    const text = await blob.text();
+    p.textContent = text.slice(0, 20000) + (text.length > 20000 ? '\n…[截断]' : '');
+  } catch (e) { addSystem('预览失败: ' + e.message); }
+}
+async function downloadFile(name) {
+  try { const blob = await workspace.file(name); downloadBlob(blob, name); }
+  catch (e) { addSystem('下载失败: ' + e.message); }
+}
+$('ws-refresh').onclick = () => renderFiles();
+$('ws-upload-btn').onclick = () => $('ws-upload').click();
+$('ws-upload').onchange = async (e) => {
+  const files = Array.from(e.target.files || []);
+  e.target.value = '';
+  for (const f of files) {
+    try { await workspace.writeBlob(f.name, f); }
+    catch (err) { addSystem('上传失败 ' + f.name + ': ' + err.message); }
+  }
+  renderFiles();
+  if (files.length) addSystem('已上传 ' + files.length + ' 个文件到工作区。');
+};
+$('vm-list').onclick = async () => {
+  const p = $('vm-data'); p.style.display = 'block'; p.textContent = '启动沙箱中…';
+  try { const r = await sandbox.list(); p.textContent = r.output || '(空)'; }
+  catch (e) { p.textContent = '失败: ' + (e.message || e); }
+};
+$('vm-pull-btn').onclick = async () => {
+  const name = $('vm-pull-name').value.trim();
+  if (!name) { addSystem('先填写要拉取的文件名。'); return; }
+  try {
+    const r = await sandbox.pull(name);
+    if (r.error) { addSystem(r.error); return; }
+    addSystem('已从 /data 拉取 ' + r.name + '（' + humanSize(r.bytes) + '）到工作区。');
+    renderFiles();
+  } catch (e) { addSystem('拉取失败: ' + (e.message || e)); }
+};
+
+/* ---------- MCP ---------- */
+let mcpServers = [];
+try { mcpServers = JSON.parse(localStorage.getItem('agent-mcp') || '[]'); } catch (e) {}
+const saveMcpServers = () => localStorage.setItem('agent-mcp', JSON.stringify(mcpServers));
+const mcpLive = {};
+
+function renderMcp() {
+  const box = $('mcp-list');
+  box.innerHTML = '';
+  if (!mcpServers.length) { box.innerHTML = '<div class="muted">尚未添加。仅支持浏览器可直连的 Streamable HTTP 服务器。</div>'; return; }
+  for (const s of mcpServers) {
+    const live = mcpLive[s.id];
+    const d = document.createElement('div'); d.className = 'mcp-item';
+    const row = document.createElement('div'); row.className = 'row1';
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.name;
+    const st = document.createElement('span'); st.className = 'muted'; st.textContent = live ? ('已连接 · ' + Object.keys(live.entries).length + ' 工具') : '未连接';
+    const btn = document.createElement('button'); btn.textContent = live ? '断开' : '连接';
+    btn.onclick = () => toggleMcp(s);
+    const del = document.createElement('button'); del.textContent = '删';
+    del.onclick = () => { if (mcpLive[s.id]) toggleMcp(s); mcpServers = mcpServers.filter(x => x.id !== s.id); saveMcpServers(); renderMcp(); };
+    row.append(nm, st, btn, del);
+    const url = document.createElement('div'); url.className = 'url'; url.textContent = s.url;
+    d.append(row, url);
+    box.appendChild(d);
+  }
+}
+
+async function toggleMcp(srv) {
+  const live = mcpLive[srv.id];
+  if (live) {
+    for (const k of Object.keys(live.entries)) delete tools[k];
+    delete mcpLive[srv.id];
+    renderToolList(); renderMcp();
+    addSystem('MCP ' + srv.name + ' 已断开。');
+    return;
+  }
+  addSystem('连接 MCP ' + srv.name + '…');
+  try {
+    const r = await connectServer(srv);
+    Object.assign(tools, r.entries);
+    mcpLive[srv.id] = r;
+    renderToolList(); renderMcp();
+    addSystem('MCP ' + srv.name + ' 已连接，' + Object.keys(r.entries).length + ' 个工具。');
+  } catch (e) {
+    addSystem('MCP ' + srv.name + ' 连接失败: ' + ((e && e.message) || e));
+  }
+}
+
+$('mcp-add').onclick = () => {
+  const name = $('mcp-name').value.trim();
+  const url = $('mcp-url').value.trim();
+  const token = $('mcp-token').value.trim();
+  if (!name || !url) { addSystem('MCP 需要名称和 URL。'); return; }
+  if (!/^https?:\/\//.test(url)) { addSystem('MCP URL 必须以 http(s):// 开头。'); return; }
+  mcpServers.push({ id: 'm' + Date.now().toString(36), name, url, token });
+  saveMcpServers();
+  $('mcp-name').value = ''; $('mcp-url').value = ''; $('mcp-token').value = '';
+  renderMcp();
+};
+
+/* ---------- skills ---------- */
+function renderSkills() {
+  const box = $('skill-list');
+  const list = skills.listSkills();
+  box.innerHTML = '';
+  if (!list.length) { box.innerHTML = '<div class="muted">尚未导入 skill。</div>'; return; }
+  for (const s of list) {
+    const d = document.createElement('div'); d.className = 'mcp-item';
+    const row = document.createElement('div'); row.className = 'row1';
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.name;
+    const use = document.createElement('button'); use.textContent = '插入';
+    use.onclick = () => { input.value = '/' + s.name + ' '; input.focus(); };
+    const del = document.createElement('button'); del.textContent = '删';
+    del.onclick = async () => {
+      if (!confirm('删除 skill ' + s.name + '?')) return;
+      await skills.deleteSkill(s.id);
+      renderSkills();
+    };
+    row.append(nm, use, del);
+    const desc = document.createElement('div'); desc.className = 'url'; desc.textContent = s.description || '';
+    d.append(row, desc);
+    box.appendChild(d);
+  }
+}
+$('skill-import-btn').onclick = () => $('skill-import').click();
+$('skill-import').onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  addSystem('导入 skill ' + f.name + '…');
+  try {
+    const s = await skills.importZip(f);
+    renderSkills();
+    addSystem('已导入 skill：' + s.name + (s.hasTools ? '（含工具）' : '') + '。输入 /' + s.name + ' 使用。');
+  } catch (err) {
+    addSystem('导入失败: ' + ((err && err.message) || err));
+  }
+};
 
 /* ---------- image ---------- */
 $('m-image').addEventListener('change', () => {
@@ -458,11 +864,30 @@ $('btn-term').onclick = () => {
   if ($('term').classList.contains('open')) $('term-cmd').focus();
 };
 $('term-close').onclick = () => $('term').classList.remove('open');
+const termHistory = [];
+let termIdx = -1;
 $('term-cmd').addEventListener('keydown', async (e) => {
+  if (e.key === 'ArrowUp') {
+    if (!termHistory.length) return;
+    e.preventDefault();
+    termIdx = termIdx < 0 ? termHistory.length - 1 : Math.max(0, termIdx - 1);
+    e.target.value = termHistory[termIdx];
+    return;
+  }
+  if (e.key === 'ArrowDown') {
+    if (termIdx < 0) return;
+    e.preventDefault();
+    termIdx = Math.min(termHistory.length, termIdx + 1);
+    e.target.value = termIdx >= termHistory.length ? '' : termHistory[termIdx];
+    return;
+  }
   if (e.key !== 'Enter') return;
   const cmd = e.target.value.trim();
   if (!cmd) return;
   e.target.value = '';
+  termIdx = -1;
+  if (termHistory[termHistory.length - 1] !== cmd) termHistory.push(cmd);
+  if (termHistory.length > 100) termHistory.shift();
   termBuf.push('\n$ ' + cmd + '\n');
   termOut.textContent = termBuf.join('');
   termOut.scrollTop = termOut.scrollHeight;
@@ -484,8 +909,10 @@ $('btn-diag').onclick = () => diag.checkDeps();
 /* ---------- boot ---------- */
 renderConvList();
 rebuild();
+renderMcp();
+renderSkills();
 setSandbox('CACHE');
-if (!cur().entries.length) addSystem('准备就绪。点“演示”可在无 API Key 的情况下走完整链路；点“终端”可直接操作沙箱。');
+if (!cur().entries.length) addSystem('准备就绪。点“演示”可在无 API Key 的情况下走完整链路；点“终端”可直接操作沙箱；输入 /skill 名 可调用已导入的 skill。');
 </script>
 </body>
 </html>
