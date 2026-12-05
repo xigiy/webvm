@@ -81,10 +81,10 @@ export const vm = {
     return serial(async () => {
       const p = await this.boot();
       await p.data.writeFile('/probe-in.txt', 'hello-from-data-device');
-      await this.run('cat /data/probe-in.txt && echo vm-wrote > /home/user/probe-out.txt', -1);
+      await this.run('cat /data/probe-in.txt && echo vm-wrote > /tmp/probe-out.txt', -1);
       let text = null;
       try {
-        const blob = await p.idb.readFileAsBlob('/home/user/probe-out.txt');
+        const blob = await p.idb.readFileAsBlob('/tmp/probe-out.txt');
         text = blob ? await blob.text() : null;
       } catch (e) {
         this.hooks.error('readFileAsBlob: ' + e.message);
