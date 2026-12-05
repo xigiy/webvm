@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Harness Draft</title>
+<script src="../serviceWorker.js"></script>
+<style>
+  body { font: 13px/1.5 ui-monospace, monospace; margin: 0; padding: 16px; background: #111; color: #ddd; }
+  h1 { font-size: 14px; color: #8bd; margin: 0 0 8px; }
+  button { background: #234; color: #cde; border: 1px solid #456; padding: 4px 10px; margin: 2px; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  #status { margin: 8px 0; }
+  #log { white-space: pre-wrap; background: #000; border: 1px solid #333; padding: 8px; height: 320px; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>Harness Draft — 缓存态优先 / VM 按需</h1>
+<div id="status">state: ...</div>
+<div>
+  <button id="btn-write">1. 写缓存 (OPFS)</button>
+  <button id="btn-boot">2. 启动 VM</button>
+  <button id="btn-hydrate">3. 缓存 → VM</button>
+  <button id="btn-probe">4. FS 往返探针</button>
+  <button id="btn-stop">关闭 VM</button>
+</div>
+<pre id="log"></pre>
+<script>
+const logEl = document.getElementById('log');
+const statusEl = document.getElementById('status');
+let worker = null;
+let mode = 'CACHE';
+
+const log = (s) => { logEl.textContent += s + '\n'; logEl.scrollTop = logEl.scrollHeight; };
+const setMode = (m) => { mode = m; statusEl.textContent = 'state: ' + m + ' | coi: ' + crossOriginIsolated; };
+
+(async () => {
+  if (navigator.serviceWorker) {
+    try {
+      await navigator.serviceWorker.register('../serviceWorker.js');
+      if (!navigator.serviceWorker.controller) {
+        log('SW registered, reloading for COI...');
+        setTimeout(() => location.reload(), 600);
+        return;
+      }
+    } catch (e) { log('SW error: ' + e.message); }
+  }
+  setMode('CACHE');
+})();
+
+function ensureWorker() {
+  if (worker) return worker;
+  worker = new Worker('./vm-worker.js', { type: 'module' });
+  worker.onmessage = e => {
+    const m = e.data;
+    if (m.type === 'status') { setMode(m.value); log('[vm] ' + m.value); }
+    else if (m.type === 'out') log(m.text.replace(/\n$/, ''));
+    else if (m.type === 'run-start') log('$ ' + m.cmd);
+    else if (m.type === 'run-end') log('[exit ' + m.status + ']');
+    else if (m.type === 'probe') log('[probe] ' + JSON.stringify(m));
+    else if (m.type === 'error') { log('[error] ' + m.message); }
+  };
+  worker.onerror = e => log('[worker error] ' + (e.message || ''));
+  return worker;
+}
+
+async function cacheDir() {
+  const root = await navigator.storage.getDirectory();
+  return root.getDirectoryHandle('harness', { create: true });
+}
+async function writeCache(text) {
+  const d = await cacheDir();
+  const f = await d.getFileHandle('cache.txt', { create: true });
+  const w = await f.createWritable();
+  await w.write(text);
+  await w.close();
+}
+async function readCache() {
+  const d = await cacheDir();
+  const f = await d.getFileHandle('cache.txt', { create: true });
+  return await (await f.getFile()).text();
+}
+
+document.getElementById('btn-write').onclick = async () => {
+  await writeCache('hello from OPFS cache @ ' + new Date().toISOString());
+  log('[cache] written to OPFS /harness/cache.txt');
+};
+
+document.getElementById('btn-boot').onclick = () => {
+  if (!crossOriginIsolated) { log('[warn] not cross-origin isolated; VM will likely fail'); }
+  ensureWorker().postMessage({ type: 'boot' });
+};
+
+document.getElementById('btn-hydrate').onclick = async () => {
+  const text = await readCache();
+  log('[cache→vm] ' + text.length + ' bytes');
+  ensureWorker().postMessage({ type: 'hydrate', name: 'cache.txt', content: text });
+};
+
+document.getElementById('btn-probe').onclick = () => ensureWorker().postMessage({ type: 'probe' });
+
+document.getElementById('btn-stop').onclick = () => {
+  if (worker) { worker.terminate(); worker = null; }
+  setMode('CACHE');
+  log('[vm] terminated');
+};
+</script>
+</body>
+</html>

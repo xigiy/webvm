@@ -22,6 +22,8 @@ export default defineConfig({
 				{ src: 'probe.html', dest: '' },
 				{ src: 'probe-worker.js', dest: '' },
 				{ src: 'probe-ping.txt', dest: '' },
+				{ src: 'harness/index.html', dest: 'harness' },
+				{ src: 'harness/vm-worker.js', dest: 'harness' },
 				{ src: 'login.html', dest: '' },
 				{ src: 'assets/', dest: '' },
 				{ src: 'documents/', dest: '' }
