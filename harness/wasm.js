@@ -1,0 +1,174 @@
+// Lightweight in-browser runtimes loaded on demand from a CDN.
+// They work without the Linux sandbox (and without cross-origin isolation).
+// Everything is lazy: nothing is downloaded until the first run.
+
+const CDN = {
+  sqljs: 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js',
+  sqljsWasm: 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/',
+  fengari: 'https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.js',
+  pyodide: 'https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js',
+  pyodideIndex: 'https://cdn.jsdelivr.net/pyodide/v0.26.2/full/'
+};
+
+const loaded = new Map();
+function loadScript(src) {
+  if (loaded.has(src)) return loaded.get(src);
+  const p = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => { loaded.delete(src); reject(new Error('脚本加载失败（可能是网络或 CDN 被拦截）：' + src)); };
+    document.head.appendChild(s);
+  });
+  loaded.set(src, p);
+  return p;
+}
+
+let sqlPromise = null;
+async function getSql() {
+  if (!sqlPromise) {
+    sqlPromise = (async () => {
+      await loadScript(CDN.sqljs);
+      if (!window.initSqlJs) throw new Error('sql.js 未正确加载');
+      return window.initSqlJs({ locateFile: (f) => CDN.sqljsWasm + f });
+    })().catch((e) => { sqlPromise = null; throw e; });
+  }
+  return sqlPromise;
+}
+
+let pyPromise = null;
+async function getPyodide(onStatus) {
+  if (!pyPromise) {
+    pyPromise = (async () => {
+      if (onStatus) onStatus('下载 Pyodide（约 10MB，仅首次）…');
+      await loadScript(CDN.pyodide);
+      if (!window.loadPyodide) throw new Error('Pyodide 未正确加载');
+      return window.loadPyodide({ indexURL: CDN.pyodideIndex });
+    })().catch((e) => { pyPromise = null; throw e; });
+  }
+  return pyPromise;
+}
+
+const fmtSql = (res) => {
+  if (!res || !res.length) return '（无结果集 / 语句执行成功）';
+  return res.map((r) => {
+    const head = r.columns.join(' | ');
+    const line = r.columns.map(() => '---').join(' | ');
+    const rows = r.values.map((v) => v.map((x) => (x === null ? 'NULL' : String(x))).join(' | '));
+    return [head, line, ...rows].join('\n');
+  }).join('\n\n');
+};
+
+export const wasm = {
+  async sqlite(code) {
+    const SQL = await getSql();
+    const db = new SQL.Database();
+    try {
+      const res = db.exec(String(code || ''));
+      return { ok: true, output: fmtSql(res) };
+    } finally {
+      try { db.close(); } catch (e) {}
+    }
+  },
+
+  async lua(code, onStatus) {
+    if (onStatus) onStatus('加载 Lua (Fengari)…');
+    await loadScript(CDN.fengari);
+    const F = window.fengari;
+    if (!F || !F.lua) throw new Error('Fengari 未正确加载');
+    let out = '';
+    const { lua, lauxlib } = F;
+    const toLua = F.to_luastring || ((s) => new TextEncoder().encode(s));
+    const toJs = F.to_jsstring || ((u) => new TextDecoder().decode(u));
+    const L = lauxlib.luaL_newstate();
+    const openlibs = (F.lualib && F.lualib.luaL_openlibs) || lauxlib.luaL_openlibs || lua.luaL_openlibs;
+    if (!openlibs) throw new Error('Lua 标准库缺失（Fengari 版本不兼容）');
+    openlibs(L);
+    const prelude = [
+      '__out = {}',
+      'print = function(...)',
+      '  local t = {...}',
+      '  local o = {}',
+      '  for i = 1, #t do o[i] = tostring(t[i]) end',
+      "  __out[#__out + 1] = table.concat(o, '\\t')",
+      'end'
+    ].join('\n');
+    const readOut = () => {
+      lua.lua_getglobal(L, toLua('__out'));
+      if (lua.lua_type(L, -1) !== lua.LUA_TTABLE) { lua.lua_pop(L, 1); return ''; }
+      const len = lua.lua_rawlen ? lua.lua_rawlen(L, -1) : lua.lua_objlen(L, -1);
+      const lines = [];
+      for (let i = 1; i <= len; i++) {
+        lua.lua_rawgeti(L, -1, i);
+        const s = lua.lua_tostring(L, -1);
+        lines.push(s ? toJs(s) : '');
+        lua.lua_pop(L, 1);
+      }
+      lua.lua_pop(L, 1);
+      return lines.join('\n');
+    };
+    const run = (src) => {
+      const rc = lauxlib.luaL_loadstring(L, toLua(src));
+      if (rc !== lua.LUA_OK) return { err: toJs(lua.lua_tostring(L, -1)) };
+      const rc2 = lua.lua_pcall(L, 0, 0, 0);
+      if (rc2 !== lua.LUA_OK) return { err: toJs(lua.lua_tostring(L, -1)) };
+      return { ok: true };
+    };
+    try {
+      let r = run(prelude);
+      if (r.err) throw new Error(r.err);
+      r = run(String(code || ''));
+      if (r.err) throw new Error(r.err);
+      out = readOut();
+      return { ok: true, output: out || '（无输出）' };
+    } finally {
+      try { lua.lua_close(L); } catch (e) {}
+    }
+  },
+
+  async python(code, onStatus) {
+    const py = await getPyodide(onStatus);
+    let out = '';
+    py.setStdout({ batched: (s) => { out += s + '\n'; } });
+    py.setStderr({ batched: (s) => { out += s + '\n'; } });
+    try {
+      const ret = await py.runPythonAsync(String(code || ''));
+      const tail = ret === undefined || ret === null ? '' : '\n=> ' + String(ret);
+      return { ok: true, output: (out || '（无输出）') + tail };
+    } finally {
+      try { py.setStdout({ batched: () => {} }); } catch (e) {}
+    }
+  }
+};
+
+const codeParam = {
+  type: 'object',
+  properties: { code: { type: 'string', description: 'SQL / Lua / Python source to execute' } },
+  required: ['code']
+};
+const wrap = (fn) => async (args) => {
+  try { return await fn(String((args && args.code) || '')); }
+  catch (e) { return { error: (e && e.message) || String(e) }; }
+};
+
+export const wasmTools = {
+  'wasm.sqlite': {
+    requiresSandbox: false,
+    description: 'Run SQL statements in an in-browser SQLite (sql.js). Each call uses a fresh in-memory database. Returns result rows as text.',
+    parameters: codeParam,
+    run: wrap((code) => wasm.sqlite(code))
+  },
+  'wasm.lua': {
+    requiresSandbox: false,
+    description: 'Run Lua 5.3 code in the browser (Fengari). print() output is returned.',
+    parameters: codeParam,
+    run: wrap((code) => wasm.lua(code))
+  },
+  'wasm.python': {
+    requiresSandbox: false,
+    description: 'Run Python code in the browser (Pyodide/WASM). Slow on first call while it downloads. print() output is returned.',
+    parameters: codeParam,
+    run: wrap((code) => wasm.python(code))
+  }
+};

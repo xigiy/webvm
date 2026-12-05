@@ -1,46 +1,91 @@
 // Minimal Agent Harness draft.
 // Two-tier execution: cache/workspace tools run directly; sandbox tools lazily boot the VM.
-import { vm } from './vm-main.js?v=16';
+import { vm } from './vm-main.js?v=17';
 
 // --- Tier 0: browser workspace (OPFS) ---------------------------------------
-const dirOf = async (create = true) => {
+// Every conversation owns an isolated directory: agent-workspace/<sessionId>/
+// Tools always operate on the current scope; the UI may browse another scope
+// only after the user grants cross-conversation access.
+const WS_ROOT = 'agent-workspace';
+const cleanScope = (id) => String(id || 'default').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80) || 'default';
+
+let scopeId = 'default';
+let migrated = false;
+
+const rootOf = async (create = true) => {
   if (!navigator.storage || !navigator.storage.getDirectory) {
     throw new Error('当前环境不支持 OPFS 工作区（需要 HTTPS 安全上下文）');
   }
   const root = await navigator.storage.getDirectory();
-  return root.getDirectoryHandle('agent-workspace', { create });
+  return root.getDirectoryHandle(WS_ROOT, { create });
+};
+const dirFor = async (sid, create = true) => {
+  const root = await rootOf(create);
+  return root.getDirectoryHandle(cleanScope(sid), { create });
 };
 
 export const workspace = {
-  async _dir(create = true) { return dirOf(create); },
-  async write(name, text) {
-    const d = await this._dir();
+  get scope() { return scopeId; },
+  async setScope(id) {
+    const next = cleanScope(id);
+    if (!migrated) {
+      migrated = true;
+      try {
+        const root = await rootOf(true);
+        const legacy = [];
+        for await (const [n, h] of root.entries()) if (h.kind === 'file') legacy.push(n);
+        if (legacy.length) {
+          const d = await root.getDirectoryHandle(next, { create: true });
+          for (const n of legacy) {
+            const f = await root.getFileHandle(n);
+            const file = await f.getFile();
+            const w = await d.getFileHandle(n, { create: true });
+            const ws = await w.createWritable();
+            await ws.write(file);
+            await ws.close();
+            try { await root.removeEntry(n); } catch (e) {}
+          }
+        }
+      } catch (e) {}
+    }
+    scopeId = next;
+    return scopeId;
+  },
+  async _dir(create = true, sid = scopeId) { return dirFor(sid, create); },
+  async scopes() {
+    const root = await rootOf(true);
+    const out = [];
+    for await (const [n, h] of root.entries()) if (h.kind === 'directory') out.push(n);
+    return out;
+  },
+  async write(name, text, sid) {
+    const d = await this._dir(true, sid);
     const f = await d.getFileHandle(name, { create: true });
     const w = await f.createWritable();
     await w.write(text);
     await w.close();
     return { name, bytes: text.length };
   },
-  async writeBlob(name, blob) {
-    const d = await this._dir();
+  async writeBlob(name, blob, sid) {
+    const d = await this._dir(true, sid);
     const f = await d.getFileHandle(name, { create: true });
     const w = await f.createWritable();
     await w.write(blob);
     await w.close();
     return { name, bytes: blob.size };
   },
-  async read(name) {
-    const d = await this._dir();
+  async read(name, sid) {
+    const d = await this._dir(true, sid);
     const f = await d.getFileHandle(name);
     return { name, text: await (await f.getFile()).text() };
   },
-  async file(name) {
-    const d = await this._dir();
+  async file(name, sid) {
+    const d = await this._dir(true, sid);
     const f = await d.getFileHandle(name);
     return f.getFile();
   },
-  async list() {
-    const d = await this._dir();
+  async list(sid) {
+    const d = await this._dir(true, sid);
     const out = [];
     for await (const [n, h] of d.entries()) {
       if (h.kind !== 'file') continue;
@@ -51,10 +96,21 @@ export const workspace = {
     out.sort((a, b) => a.name.localeCompare(b.name));
     return out;
   },
-  async remove(name) {
-    const d = await this._dir();
+  async remove(name, sid) {
+    const d = await this._dir(true, sid);
     await d.removeEntry(name);
     return { ok: true, name };
+  },
+  async rename(oldName, newName, sid) {
+    const d = await this._dir(true, sid);
+    const f = await d.getFileHandle(oldName);
+    const blob = await f.getFile();
+    const nf = await d.getFileHandle(newName, { create: true });
+    const w = await nf.createWritable();
+    await w.write(blob);
+    await w.close();
+    await d.removeEntry(oldName);
+    return { ok: true, name: newName, from: oldName };
   },
   // Full snapshot of the workspace (binary safe). Used for step-level undo.
   async snapshot() {
@@ -193,7 +249,7 @@ export class Harness {
 
   async run(task) {
     const messages = [...this.history, { role: 'user', content: task }];
-    const stats = { tokens: 0, steps: 0, ms: 0, toolCalls: 0 };
+    const stats = { tokens: 0, prompt: 0, completion: 0, steps: 0, ms: 0, toolCalls: 0, runs: 1 };
     const t0 = performance.now();
     for (let i = 0; i < this.maxSteps; i++) {
       this._aborted();
@@ -205,7 +261,12 @@ export class Harness {
       });
       stats.steps++;
       if (!action) { stats.ms = Math.round(performance.now() - t0); return { done: true, result: '(no action)', messages, stats }; }
-      if (action.usage && action.usage.total_tokens) stats.tokens += action.usage.total_tokens;
+      if (action.usage) {
+        stats.prompt += action.usage.prompt_tokens || 0;
+        stats.completion += action.usage.completion_tokens || 0;
+        if (action.usage.total_tokens) stats.tokens += action.usage.total_tokens;
+        else stats.tokens += (action.usage.prompt_tokens || 0) + (action.usage.completion_tokens || 0);
+      }
       if (action.thinking) this.onEvent({ type: 'thinking', content: action.thinking });
       if (action.type === 'final') {
         stats.ms = Math.round(performance.now() - t0);
