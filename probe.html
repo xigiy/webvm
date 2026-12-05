@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>M0 Probe</title>
+<script src="serviceWorker.js"></script>
+</head>
+<body>
+<pre id="out" style="font:13px monospace;white-space:pre-wrap"></pre>
+<script>
+const out = document.getElementById('out');
+const lines = [];
+const log = (k, v) => { lines.push(k + ': ' + v); out.textContent = lines.join('\n'); };
+
+const seen = [];
+const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('swprobe') : null;
+if (bc) bc.onmessage = e => { if (e.data && e.data.url) seen.push(e.data.url); };
+
+function askWorker(w) {
+  return new Promise(res => {
+    w.onmessage = e => res(e.data);
+    w.onerror = e => res({ error: 'onerror ' + (e.message || '') });
+    w.postMessage('go');
+    setTimeout(() => res({ error: 'timeout' }), 8000);
+  });
+}
+function askShared(s) {
+  return new Promise(res => {
+    s.port.onmessage = e => res(e.data);
+    s.port.start();
+    s.port.postMessage('go');
+    setTimeout(() => res({ error: 'timeout' }), 8000);
+  });
+}
+const pings = () => seen.filter(u => u.indexOf('probe-ping') >= 0).length;
+
+(async () => {
+  try {
+    if (!navigator.serviceWorker) { log('sw', 'unsupported'); }
+    else {
+      await navigator.serviceWorker.register('serviceWorker.js');
+      if (!navigator.serviceWorker.controller) {
+        log('sw', 'reloading for controller');
+        setTimeout(() => location.reload(), 700);
+        return;
+      }
+      log('sw', 'controlled');
+    }
+    log('coi-page', crossOriginIsolated);
+
+    seen.length = 0;
+    let d;
+    try { const dw = new Worker('probe-worker.js'); d = await askWorker(dw); }
+    catch (e) { d = { error: e.name + ': ' + e.message }; }
+    await new Promise(r => setTimeout(r, 800));
+    log('dedicated', JSON.stringify(d));
+    log('sw-saw-dedicated-ping', pings());
+
+    seen.length = 0;
+    let s;
+    try { const sw = new SharedWorker('probe-worker.js'); s = await askShared(sw); }
+    catch (e) { s = { error: e.name + ': ' + e.message }; }
+    await new Promise(r => setTimeout(r, 800));
+    log('shared', JSON.stringify(s));
+    log('sw-saw-shared-ping', pings());
+
+    log('sw-saw-all', seen.join(' | ') || 'NONE');
+    log('DONE', '1');
+  } catch (e) {
+    log('fatal', e.name + ': ' + e.message);
+    log('DONE', '1');
+  }
+})();
+</script>
+</body>
+</html>

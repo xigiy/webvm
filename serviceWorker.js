@@ -33,6 +33,9 @@ async function handleFetch(request) {
 	return moddedResponse;
 }
 
+// Probe channel: lets probe.html know which requests this service worker actually intercepts.
+const probeChannel = (typeof BroadcastChannel !== "undefined") ? new BroadcastChannel("swprobe") : null;
+
 function serviceWorkerInit() {
 	// Init the service worker.
 	self.addEventListener("install", () => self.skipWaiting());
@@ -40,6 +43,9 @@ function serviceWorkerInit() {
 	// Listen for fetch requests and call handleFetch function.
 	self.addEventListener("fetch", function (e) {
 		try {
+			if (probeChannel && /probe-ping|probe-worker|cheerpx/.test(e.request.url)) {
+				probeChannel.postMessage({ url: e.request.url, dest: e.request.destination });
+			}
 			e.respondWith(handleFetch(e.request));
 		} catch (err) {
 			console.log("Serviceworker NetworkError:" + err);

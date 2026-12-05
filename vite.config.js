@@ -19,6 +19,9 @@ export default defineConfig({
 				{ src: 'tower.ico', dest: '' },
 				{ src: 'scrollbar.css', dest: '' },
 				{ src: 'serviceWorker.js', dest: '' },
+				{ src: 'probe.html', dest: '' },
+				{ src: 'probe-worker.js', dest: '' },
+				{ src: 'probe-ping.txt', dest: '' },
 				{ src: 'login.html', dest: '' },
 				{ src: 'assets/', dest: '' },
 				{ src: 'documents/', dest: '' }
