@@ -4,7 +4,15 @@
 // Web Worker without a full DOM emulation. Headless here means "no display", via
 // setCustomConsole, not "off the main thread".
 
-import { CX_URL, IMAGE_URL } from './config.js';
+import { CX_URL, IMAGE_URL as DEFAULT_IMAGE } from './config.js';
+
+let IMAGE = (typeof localStorage !== 'undefined' && localStorage.getItem('harness-image')) || DEFAULT_IMAGE;
+export function setImage(url) {
+  if (cx) throw new Error('VM 已启动，刷新页面后再更换镜像');
+  IMAGE = url;
+  localStorage.setItem('harness-image', url);
+}
+export function getImage() { return IMAGE; }
 
 let cx = null, data = null, idb = null, booting = null, queue = Promise.resolve(), capture = null;
 const serial = (fn) => { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; };
@@ -24,7 +32,7 @@ export const vm = {
       this.state = 'BOOTING';
       this.hooks.status('BOOTING');
       const CheerpX = await import(CX_URL);
-      const base = await CheerpX.CloudDevice.create(IMAGE_URL);
+      const base = await CheerpX.CloudDevice.create(IMAGE);
       idb = await CheerpX.IDBDevice.create('harness_blocks');
       const overlay = await CheerpX.OverlayDevice.create(base, idb);
       data = await CheerpX.DataDevice.create();
@@ -59,16 +67,33 @@ export const vm = {
     }
   },
 
-  async run(cmd, id) {
-    const p = await this.boot();
-    this.hooks.runStart(cmd);
-    const r = await withTimeout(p.cx.run('/bin/bash', ['-c', cmd], {
-      cwd: '/home/user',
+  _exec(p, shell, cmd) {
+    return p.cx.run(shell, ['-c', cmd], {
+      cwd: '/',
       uid: 1000,
       gid: 1000,
       env: ['HOME=/home/user', 'PATH=/usr/bin:/bin:/usr/sbin:/sbin', 'TERM=xterm', 'LANG=en_US.UTF-8']
-    }), 120000, 'exec');
+    });
+  },
+
+  async run(cmd, id) {
+    const p = await this.boot();
+    this.hooks.runStart(cmd);
+    const t0 = performance.now();
+    const slow = setTimeout(() => this.hooks.out('[vm] 命令仍在执行（首次运行或低配设备会更慢）…'), 5000);
+    let r;
+    try {
+      r = await withTimeout(this._exec(p, '/bin/bash', cmd), 120000, 'exec');
+    } catch (e) {
+      if (!this._shellFallback) {
+        this._shellFallback = true;
+        this.hooks.out('[vm] /bin/bash 不可用，改用 /bin/sh');
+      }
+      r = await withTimeout(this._exec(p, '/bin/sh', cmd), 120000, 'exec');
+    }
+    clearTimeout(slow);
     this.hooks.runEnd(r.status);
+    this.hooks.out('(' + Math.round(performance.now() - t0) + 'ms)');
     return r.status;
   },
 
@@ -78,7 +103,7 @@ export const vm = {
     return serial(async () => {
       const p = await this.boot();
       await p.data.writeFile('/' + name, content);
-      await this.run('cat /data/' + name, 0);
+      return { name, bytes: content.length };
     });
   },
 
