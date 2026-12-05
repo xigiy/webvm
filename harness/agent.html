@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Agent Harness Draft</title>
+<script src="../serviceWorker.js"></script>
+<style>
+  body { font: 13px/1.5 ui-monospace, monospace; margin: 0; padding: 16px; background: #111; color: #ddd; }
+  h1 { font-size: 14px; color: #8bd; margin: 0 0 8px; }
+  h2 { font-size: 12px; color: #9ab; margin: 14px 0 6px; }
+  button { background: #234; color: #cde; border: 1px solid #456; padding: 4px 10px; margin: 2px; cursor: pointer; }
+  #status { margin: 8px 0; }
+  #log { white-space: pre-wrap; background: #000; border: 1px solid #333; padding: 8px; height: 300px; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>Agent Harness Draft — 缓存优先 / 沙箱按需</h1>
+<div id="status">state: ...</div>
+<div>
+  <button id="btn-run">运行 Agent（脚本化，无需 API Key）</button>
+  <button id="btn-list">列出缓存文件 (OPFS)</button>
+</div>
+<pre id="log"></pre>
+<h2>浏览器日志 / 依赖自检</h2>
+<div id="diag"></div>
+<script type="module">
+import { Harness, ScriptedModel, scriptedPlan, tools, workspace, sandbox } from './agent.js';
+import { vm } from './vm-main.js';
+import { initDiagnostics } from './diag.js';
+
+const diag = initDiagnostics('diag');
+const logEl = document.getElementById('log');
+const statusEl = document.getElementById('status');
+const log = (s) => { logEl.textContent += s + '\n'; logEl.scrollTop = logEl.scrollHeight; diag.add(s); };
+const setState = (s) => { statusEl.textContent = 'state: ' + s + ' | coi: ' + crossOriginIsolated; };
+
+vm.hooks.status = s => { sandbox.state = s; setState(s); log('[sandbox] ' + s); };
+vm.hooks.out = t => log('[vm-out] ' + t.replace(/\n$/, ''));
+vm.hooks.runStart = c => log('[vm] $ ' + c);
+vm.hooks.runEnd = c => log('[vm] exit ' + c);
+vm.hooks.error = m => log('[vm-error] ' + m);
+
+(async () => {
+  if (navigator.serviceWorker) {
+    try {
+      await navigator.serviceWorker.register('../serviceWorker.js');
+      if (!navigator.serviceWorker.controller) {
+        log('SW registered, reloading for COI...');
+        setTimeout(() => location.reload(), 600);
+        return;
+      }
+    } catch (e) { log('SW error: ' + e.message); }
+  }
+  setState('CACHE');
+  log('tools: ' + Object.keys(tools).map(k => k + (tools[k].requiresSandbox ? '(sandbox)' : '')).join(', '));
+})();
+
+document.getElementById('btn-run').onclick = async () => {
+  log('=== agent run start ===');
+  const h = new Harness({
+    model: new ScriptedModel(scriptedPlan()),
+    onEvent: e => {
+      if (e.type === 'tool-start') log('-> ' + e.tool + ' ' + JSON.stringify(e.args) + (e.requiresSandbox ? '  [needs sandbox]' : '  [cache]'));
+      else log('<- ' + e.tool + ' ' + JSON.stringify(e.result));
+    }
+  });
+  const r = await h.run('写一个文件，然后在沙箱里读出来');
+  log('=== agent result: ' + r.result + ' ===');
+};
+
+document.getElementById('btn-list').onclick = async () => {
+  const files = await workspace.list();
+  log('OPFS files: ' + JSON.stringify(files));
+};
+</script>
+</body>
+</html>

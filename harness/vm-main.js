@@ -4,8 +4,7 @@
 // Web Worker without a full DOM emulation. Headless here means "no display", via
 // setCustomConsole, not "off the main thread".
 
-const IMAGE = 'wss://disks.webvm.io/debian_buster_large_permis_fixed_01-06-2026.ext2';
-const CX_URL = 'https://cdn.jsdelivr.net/npm/@leaningtech/cheerpx/+esm';
+import { CX_URL, IMAGE_URL } from './config.js';
 
 let cx = null, data = null, idb = null, booting = null, queue = Promise.resolve();
 const serial = (fn) => { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; };
@@ -21,7 +20,7 @@ export const vm = {
       this.state = 'BOOTING';
       this.hooks.status('BOOTING');
       const CheerpX = await import(CX_URL);
-      const base = await CheerpX.CloudDevice.create(IMAGE);
+      const base = await CheerpX.CloudDevice.create(IMAGE_URL);
       idb = await CheerpX.IDBDevice.create('harness_blocks');
       const overlay = await CheerpX.OverlayDevice.create(base, idb);
       data = await CheerpX.DataDevice.create();

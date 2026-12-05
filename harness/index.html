@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>Harness Draft</title>
+<title>Harness VM 测试页</title>
 <script src="../serviceWorker.js"></script>
 <style>
   body { font: 13px/1.5 ui-monospace, monospace; margin: 0; padding: 16px; background: #111; color: #ddd; }
@@ -24,9 +24,13 @@
   <button id="btn-stop">关闭 VM</button>
 </div>
 <pre id="log"></pre>
+<h2 style="font-size:12px;color:#9ab;margin:14px 0 6px">浏览器日志 / 依赖自检</h2>
+<div id="diag"></div>
 <script type="module">
 import { vm } from './vm-main.js';
+import { initDiagnostics } from './diag.js';
 
+const diag = initDiagnostics('diag');
 const logEl = document.getElementById('log');
 const statusEl = document.getElementById('status');
 let truncated = false;
@@ -36,6 +40,7 @@ const log = (s) => {
   logEl.textContent += s + '\n';
   if (logEl.textContent.length > 12000) { truncated = true; logEl.textContent += '[log truncated]\n'; }
   logEl.scrollTop = logEl.scrollHeight;
+  diag.add(s);
 };
 const setState = (s) => { vm.state = s; statusEl.textContent = 'state: ' + s + ' | coi: ' + crossOriginIsolated; };
 
