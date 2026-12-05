@@ -4,7 +4,7 @@
 // Web Worker without a full DOM emulation. Headless here means "no display", via
 // setCustomConsole, not "off the main thread".
 
-import { CX_URL, IMAGE_URL as DEFAULT_IMAGE } from './config.js?v=13';
+import { CX_URL, IMAGE_URL as DEFAULT_IMAGE } from './config.js?v=14';
 
 let IMAGE = (typeof localStorage !== 'undefined' && localStorage.getItem('harness-image')) || DEFAULT_IMAGE;
 export function setImage(url) {
@@ -101,6 +101,16 @@ export const vm = {
   },
 
   exec(cmd) { return serial(() => this.run(cmd, 0)); },
+
+  execCapture(cmd) {
+    return serial(async () => {
+      capture = '';
+      const status = await this.run(cmd);
+      const output = capture || '';
+      capture = null;
+      return { status, output };
+    });
+  },
 
   hydrate(name, content) {
     return serial(async () => {

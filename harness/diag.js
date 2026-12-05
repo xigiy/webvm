@@ -1,6 +1,6 @@
 // On-page diagnostics: captures console/errors and checks external dependencies.
 // Needed because the test device has no DevTools.
-import { CX_URL, CX_ORIGIN, IMAGE_URL } from './config.js?v=13';
+import { CX_URL, CX_ORIGIN, IMAGE_URL } from './config.js?v=14';
 
 const DEPS = [
   { name: 'CheerpX JS (jsdelivr)', url: CX_URL, kind: 'http' },

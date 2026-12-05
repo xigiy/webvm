@@ -1,6 +1,6 @@
 // Minimal Agent Harness draft.
 // Two-tier execution: cache/workspace tools run directly; sandbox tools lazily boot the VM.
-import { vm } from './vm-main.js?v=13';
+import { vm } from './vm-main.js?v=14';
 
 // --- Tier 0: browser workspace (OPFS) ---------------------------------------
 export const workspace = {
@@ -39,7 +39,8 @@ export const sandbox = {
   },
   async exec(cmd) {
     await this.ensure();
-    return { cmd, exit: await vm.exec(cmd) };
+    const r = await vm.execCapture(cmd);
+    return { cmd, exit: r.status, output: (r.output || '').slice(-2000) };
   },
   async hydrate(name) {
     const { text } = await workspace.read(name);
@@ -60,18 +61,20 @@ export const tools = {
 
 // --- Loop -------------------------------------------------------------------
 export class Harness {
-  constructor({ model, maxSteps = 8, onEvent = () => {} }) {
+  constructor({ model, maxSteps = 8, onEvent = () => {}, history = [] }) {
     this.model = model;
     this.maxSteps = maxSteps;
     this.onEvent = onEvent;
+    this.history = history;
   }
 
   async run(task) {
-    const messages = [{ role: 'user', content: task }];
+    const messages = [...this.history, { role: 'user', content: task }];
     for (let i = 0; i < this.maxSteps; i++) {
       const action = await this.model.next(messages, tools);
-      if (!action) return { done: true, result: '(no action)' };
-      if (action.type === 'final') return { done: true, result: action.content };
+      if (!action) return { done: true, result: '(no action)', messages };
+      if (action.thinking) this.onEvent({ type: 'thinking', content: action.thinking });
+      if (action.type === 'final') return { done: true, result: action.content, messages };
       const tool = tools[action.tool];
       if (!tool) {
         messages.push({ role: 'tool', name: action.tool, content: 'unknown tool' });
@@ -86,7 +89,7 @@ export class Harness {
       this.onEvent({ type: 'tool-end', tool: action.tool, result });
       messages.push({ role: 'tool', tool_call_id: callId, name: action.tool, content: JSON.stringify(result) });
     }
-    return { done: false, result: '(max steps)' };
+    return { done: false, result: '(max steps)', messages };
   }
 }
 

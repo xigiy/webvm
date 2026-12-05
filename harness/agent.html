@@ -16,7 +16,7 @@
   body { margin: 0; font: 14px/1.6 -apple-system, "Segoe UI", Roboto, "PingFang SC", sans-serif; background: var(--bg); color: var(--text); }
   main { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; height: 100dvh; min-width: 0; }
   .topbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  .brand { font-size: 14px; font-weight: 650; margin-right: 6px; }
+  .brand { font-size: 14px; font-weight: 650; margin-right: 4px; }
   .brand span { color: var(--accent); }
   .grow { flex: 1; }
   button { background: #18243a; color: #cfe0ff; border: 1px solid #263a5c; border-radius: 8px; padding: 7px 12px; font: inherit; cursor: pointer; }
@@ -32,7 +32,11 @@
   .msg { display: grid; grid-template-columns: 28px 1fr; gap: 10px; }
   .avatar { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: #18243a; color: var(--accent); }
   .msg.user .avatar { background: #23304a; color: #dbe7ff; }
-  .bubble { background: #101724; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; white-space: pre-wrap; word-break: break-word; }
+  .bubble { background: #101724; border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; word-break: break-word; }
+  .bubble :is(h3,h4) { margin: 10px 0 6px; font-size: 15px; }
+  .bubble pre { background: #070a10; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow: auto; font: 12px/1.5 ui-monospace, Menlo, monospace; }
+  .bubble code { background: #1a2233; padding: 1px 4px; border-radius: 4px; font: 12px ui-monospace, monospace; }
+  .bubble li { margin-left: 18px; }
   .tool { border: 1px solid var(--line); border-left: 3px solid var(--green); border-radius: 8px; background: #0d131e; overflow: hidden; }
   .tool.sandbox { border-left-color: var(--amber); }
   .tool .head { display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-size: 12px; color: var(--muted); background: #0f1622; }
@@ -40,6 +44,10 @@
   .tool pre { margin: 0; padding: 8px 10px; font: 12px/1.5 ui-monospace, Menlo, monospace; color: #b9c5da; white-space: pre-wrap; max-height: 180px; overflow: auto; }
   .tag { font-size: 11px; padding: 0 6px; border-radius: 4px; background: #1b2333; color: var(--muted); }
   .tag.sandbox { color: var(--amber); }
+  .think { border: 1px dashed #2a3550; border-radius: 8px; background: #0c1119; padding: 6px 10px; }
+  .think summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .think div { white-space: pre-wrap; color: #9fb0c9; font-size: 13px; margin-top: 6px; }
+
   .composer { border-top: 1px solid var(--line); padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); }
   .composer .wrap { display: flex; gap: 8px; align-items: flex-end; }
   .composer textarea { flex: 1; resize: none; height: 44px; max-height: 140px; background: #0b0f17; color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; outline: none; }
@@ -60,14 +68,22 @@
   .btn-row { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
   .tool-list { display: grid; gap: 4px; font-size: 12px; }
   .tool-list div { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed #1a2130; }
-  #diag pre { height: 150px; overflow: auto; background: #070a10; border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 11px/1.5 ui-monospace, monospace; white-space: pre-wrap; margin: 0; }
+  #diag pre { height: 140px; overflow: auto; background: #070a10; border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 11px/1.5 ui-monospace, monospace; white-space: pre-wrap; margin: 0; }
   .muted { color: var(--muted); font-size: 12px; }
-  @media (max-width: 560px) {
-    .brand { font-size: 13px; }
-    .pill { font-size: 11px; }
-    .chat { padding: 12px 10px 4px; }
-    .composer { padding-left: 10px; padding-right: 10px; }
-  }
+
+  .conv-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; cursor: pointer; }
+  .conv-item.active { border-color: #33507f; background: #131c2b; }
+  .conv-item .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .conv-item button { padding: 2px 8px; font-size: 12px; }
+
+  .term { position: fixed; left: 0; right: 0; bottom: 0; height: 42vh; background: #05080d; border-top: 1px solid #263a5c; z-index: 18; display: none; grid-template-rows: auto 1fr auto; }
+  .term.open { display: grid; }
+  .term-head { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .term-head b { color: #cfe0ff; }
+  #term-out { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; font: 12px/1.5 ui-monospace, Menlo, monospace; color: #c7d3e6; }
+  .term-in { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); }
+  .term-in input { flex: 1; background: #0b0f17; }
+  @media (max-width: 560px) { .brand { font-size: 13px; } .chat { padding: 12px 10px 4px; } .term { height: 48vh; } }
 </style>
 </head>
 <body>
@@ -77,6 +93,8 @@
     <span class="pill"><i class="dot" id="d-sandbox"></i><span id="s-sandbox">CACHE</span></span>
     <span class="pill" id="s-coi">coi: ?</span>
     <span class="grow"></span>
+    <button id="btn-conv" class="icon">对话</button>
+    <button id="btn-term" class="icon">终端</button>
     <button id="btn-demo" class="icon">演示</button>
     <button id="btn-settings" class="icon">设置</button>
   </div>
@@ -90,13 +108,19 @@
 </main>
 
 <div class="overlay" id="overlay"></div>
+
+<aside class="drawer" id="conv">
+  <h2>对话 <button id="conv-close" class="icon">关闭</button></h2>
+  <div class="btn-row" style="margin-top:0"><button id="btn-new-conv">+ 新对话</button></div>
+  <div id="conv-list" style="margin-top:12px"></div>
+</aside>
+
 <aside class="drawer" id="drawer">
   <h2>设置 <button id="btn-close" class="icon">关闭</button></h2>
-
   <h3>模型（OpenAI 兼容）</h3>
   <label>Base URL</label>
   <input id="m-base" placeholder="https://api.openai.com/v1">
-  <label>API Key</label>
+  <label>API Key <span class="muted">（保存在浏览器本地）</span></label>
   <input id="m-key" type="password" placeholder="sk-...">
   <label>Model</label>
   <div style="display:flex;gap:6px">
@@ -104,6 +128,9 @@
     <button id="btn-models">拉取</button>
   </div>
   <select id="m-model-list" style="display:none;margin-top:6px"></select>
+  <label style="display:flex;align-items:center;gap:8px;margin-top:12px">
+    <input id="m-effort" type="checkbox" style="width:auto"> 深度思考（reasoning_effort=medium）
+  </label>
 
   <h3>系统镜像</h3>
   <label>镜像地址（ext2，wss 或 https）</label>
@@ -112,7 +139,7 @@
     <button id="img-debian">Debian Buster</button>
     <button id="img-alpine">Alpine（更快更小）</button>
   </div>
-  <div class="muted" style="margin-top:6px">Alpine 启动更快、体积更小，但没有 bash/apt（shell 会自动回退到 /bin/sh）。修改后刷新页面生效。</div>
+  <div class="muted" style="margin-top:6px">Alpine 没有 bash/apt，shell 会自动回退 /bin/sh。修改后刷新生效。</div>
 
   <h3>工具</h3>
   <div class="tool-list" id="tool-list"></div>
@@ -120,97 +147,236 @@
   <h3>依赖自检</h3>
   <div class="btn-row">
     <button id="btn-diag">运行自检</button>
-    <button id="btn-copy">复制日志</button>
   </div>
   <div id="diag"></div>
 </aside>
 
+<div class="term" id="term">
+  <div class="term-head"><b>终端</b><span class="muted" id="term-status">VM: CACHE</span><span class="grow"></span><button id="term-close" class="icon">关闭</button></div>
+  <pre id="term-out"></pre>
+  <div class="term-in"><span class="muted">$</span><input id="term-cmd" placeholder="输入命令，回车执行（自动启动 VM）"></div>
+</div>
+
 <script type="module">
-import { Harness, ScriptedModel, scriptedPlan, tools } from './agent.js?v=13';
-import { OpenAIProvider } from './provider.js?v=13';
-import { initDiagnostics } from './diag.js?v=13';
-import { vm, setImage, getImage } from './vm-main.js?v=13';
+import { Harness, ScriptedModel, scriptedPlan, tools } from './agent.js?v=14';
+import { OpenAIProvider } from './provider.js?v=14';
+import { initDiagnostics } from './diag.js?v=14';
+import { vm, setImage, getImage } from './vm-main.js?v=14';
 
 const $ = (id) => document.getElementById(id);
 const transcript = $('transcript');
 const input = $('input');
 let busy = false;
 
+/* ---------- settings persistence ---------- */
+const SET_KEY = 'agent-settings';
+let settings = {};
+try { settings = JSON.parse(localStorage.getItem(SET_KEY) || '{}'); } catch (e) {}
+const restoreSettings = () => {
+  $('m-base').value = settings.base || '';
+  $('m-key').value = settings.key || '';
+  $('m-model').value = settings.model || '';
+  $('m-effort').checked = !!settings.effort;
+  $('m-image').value = getImage();
+};
+const saveSettings = () => {
+  settings = { base: $('m-base').value, key: $('m-key').value, model: $('m-model').value, effort: $('m-effort').checked };
+  localStorage.setItem(SET_KEY, JSON.stringify(settings));
+};
+for (const id of ['m-base', 'm-key', 'm-model']) {
+  $('m-' + id.split('-')[1]).addEventListener('input', saveSettings);
+}
+$('m-effort').addEventListener('change', saveSettings);
+restoreSettings();
+
+/* ---------- sessions ---------- */
+const SESS_KEY = 'agent-sessions';
+let sessions = [];
+try { sessions = JSON.parse(localStorage.getItem(SESS_KEY) || '[]'); } catch (e) {}
+let currentId = localStorage.getItem('agent-current') || '';
+const saveSessions = () => {
+  for (const s of sessions) if (s.entries.length > 80) s.entries = s.entries.slice(-80);
+  localStorage.setItem(SESS_KEY, JSON.stringify(sessions.slice(0, 20)));
+  localStorage.setItem('agent-current', currentId);
+};
+const cur = () => sessions.find(s => s.id === currentId) || sessions[0];
+function newSession() {
+  const s = { id: 's' + Date.now(), title: '新对话', entries: [], messages: [] };
+  sessions.unshift(s);
+  currentId = s.id;
+  saveSessions();
+  renderConvList();
+  rebuild();
+}
+if (!sessions.length) newSession();
+if (!sessions.find(s => s.id === currentId)) { currentId = sessions[0].id; saveSessions(); }
+
+function renderConvList() {
+  $('conv-list').innerHTML = '';
+  for (const s of sessions) {
+    const d = document.createElement('div');
+    d.className = 'conv-item' + (s.id === currentId ? ' active' : '');
+    const t = document.createElement('div'); t.className = 't'; t.textContent = s.title || '新对话';
+    const del = document.createElement('button'); del.textContent = '删';
+    t.onclick = () => { currentId = s.id; saveSessions(); renderConvList(); rebuild(); closeDrawers(); };
+    del.onclick = (e) => {
+      e.stopPropagation();
+      sessions = sessions.filter(x => x.id !== s.id);
+      if (!sessions.length) { newSession(); return; }
+      if (currentId === s.id) currentId = sessions[0].id;
+      saveSessions(); renderConvList(); rebuild();
+    };
+    d.appendChild(t); d.appendChild(del);
+    $('conv-list').appendChild(d);
+  }
+}
+
+/* ---------- markdown ---------- */
+const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function md(s) {
+  const blocks = [];
+  let h = escapeHtml(s || '');
+  h = h.replace(/```([\s\S]*?)```/g, (m, c) => {
+    blocks.push('<pre>' + c.replace(/^\n/, '') + '</pre>');
+    return '\u0000' + (blocks.length - 1) + '\u0000';
+  });
+  h = h.replace(/`([^`\n]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/^### (.+)$/gm, '<h4>$1</h4>')
+    .replace(/^## (.+)$/gm, '<h3>$1</h3>')
+    .replace(/^# (.+)$/gm, '<h3>$1</h3>')
+    .replace(/^[-*] (.+)$/gm, '<li>$1</li>')
+    .replace(/\n/g, '<br>');
+  return h.replace(/\u0000(\d+)\u0000/g, (m, i) => blocks[+i]);
+}
+
+/* ---------- entry rendering ---------- */
+function makeEntry(entry) {
+  if (entry.t === 'user') {
+    const n = document.createElement('div');
+    n.className = 'msg user';
+    n.innerHTML = '<div class="avatar">你</div><div class="bubble"></div>';
+    n.querySelector('.bubble').textContent = entry.text;
+    return n;
+  }
+  if (entry.t === 'assistant') {
+    const n = document.createElement('div');
+    n.className = 'msg';
+    n.innerHTML = '<div class="avatar">AI</div><div class="bubble"></div>';
+    n.querySelector('.bubble').innerHTML = md(entry.text);
+    return n;
+  }
+  if (entry.t === 'thinking') {
+    const n = document.createElement('div');
+    n.innerHTML = '<details class="think"><summary>思考过程</summary><div></div></details>';
+    n.querySelector('div').textContent = entry.text;
+    n.style.marginLeft = '38px';
+    return n;
+  }
+  if (entry.t === 'system') {
+    const n = document.createElement('div');
+    n.className = 'muted';
+    n.style.paddingLeft = '38px';
+    n.textContent = entry.text;
+    return n;
+  }
+  const n = document.createElement('div');
+  n.className = 'tool' + (entry.needs ? ' sandbox' : '');
+  n.innerHTML = `<div class="head"><b></b><span class="tag"></span><span style="flex:1"></span><span>running…</span></div><pre class="in"></pre><pre class="out" style="display:none"></pre>`;
+  fillTool(n, entry);
+  return n;
+}
+function fillTool(n, entry) {
+  n.querySelector('b').textContent = entry.tool;
+  const tag = n.querySelector('.tag');
+  tag.textContent = entry.needs ? 'sandbox' : 'cache';
+  tag.className = 'tag' + (entry.needs ? ' sandbox' : '');
+  n.querySelector('.in').textContent = JSON.stringify(entry.args || {}, null, 2);
+  if (entry.result !== undefined && entry.result !== null) {
+    n.querySelector('.head span:last-child').textContent = 'done';
+    const out = n.querySelector('.out');
+    out.style.display = 'block';
+    out.textContent = JSON.stringify(entry.result, null, 2);
+  }
+}
+function appendEntry(entry) {
+  const n = makeEntry(entry);
+  transcript.appendChild(n);
+  const chat = document.querySelector('.chat');
+  chat.scrollTop = chat.scrollHeight;
+  return n;
+}
+function rebuild() {
+  transcript.innerHTML = '';
+  for (const e of cur().entries) appendEntry(e);
+}
+
+/* ---------- status ---------- */
 const dot = $('d-sandbox');
 const setSandbox = (s) => {
   $('s-sandbox').textContent = s;
+  $('term-status').textContent = 'VM: ' + s;
   dot.className = 'dot ' + (s === 'READY' ? 'ready' : s === 'BOOTING' ? 'boot' : s === 'DEGRADED' ? 'err' : 'cache');
 };
 vm.hooks.status = setSandbox;
 vm.hooks.error = (m) => addSystem('VM: ' + m);
 $('s-coi').textContent = 'coi: ' + crossOriginIsolated;
 
-function el(html) { const d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; }
-function addUser(text) {
-  transcript.appendChild(el(`<div class="msg user"><div class="avatar">你</div><div class="bubble"></div></div>`));
-  transcript.lastElementChild.querySelector('.bubble').textContent = text;
-  scroll();
+function addSystem(text, persist = true) {
+  const en = { t: 'system', text };
+  if (persist) { cur().entries.push(en); saveSessions(); }
+  appendEntry(en);
 }
-function addAssistant(text) {
-  transcript.appendChild(el(`<div class="msg"><div class="avatar">AI</div><div class="bubble"></div></div>`));
-  transcript.lastElementChild.querySelector('.bubble').textContent = text;
-  scroll();
-}
-function addSystem(text) {
-  transcript.appendChild(el(`<div class="muted" style="padding-left:38px"></div>`));
-  transcript.lastElementChild.textContent = text;
-  scroll();
-}
-function addTool(name, args, needsSandbox) {
-  const node = el(
-    `<div class="tool ${needsSandbox ? 'sandbox' : ''}">
-       <div class="head"><b>${name}</b><span class="tag ${needsSandbox ? 'sandbox' : ''}">${needsSandbox ? 'sandbox' : 'cache'}</span><span style="flex:1"></span><span>running…</span></div>
-       <pre class="in"></pre><pre class="out" style="display:none"></pre>
-     </div>`);
-  node.querySelector('.in').textContent = JSON.stringify(args ?? {}, null, 2);
-  transcript.appendChild(node);
-  scroll();
-  return node;
-}
-function finishTool(node, result) {
-  if (!node) return;
-  node.querySelector('.head span:last-child').textContent = 'done';
-  const out = node.querySelector('.out');
-  out.style.display = 'block';
-  out.textContent = JSON.stringify(result, null, 2);
-  scroll();
-}
-const scroll = () => { const chat = document.querySelector('.chat'); chat.scrollTop = chat.scrollHeight; };
 
-$('tool-list').innerHTML = Object.entries(tools)
-  .map(([n, t]) => `<div><span>${n}</span><span class="tag ${t.requiresSandbox ? 'sandbox' : ''}">${t.requiresSandbox ? 'sandbox' : 'cache'}</span></div>`)
-  .join('');
-
+/* ---------- run ---------- */
+let liveTool = null;
 async function run(model, task) {
   if (busy) return;
   busy = true;
   $('btn-send').disabled = true;
   $('btn-demo').disabled = true;
-  addUser(task);
-  let lastNode = null;
+  const s = cur();
+  if (!s.title || s.title === '新对话') s.title = task.slice(0, 24);
+  const ue = { t: 'user', text: task };
+  s.entries.push(ue); appendEntry(ue); renderConvList(); saveSessions();
   try {
     const h = new Harness({
       model,
+      history: s.messages || [],
       onEvent: (e) => {
-        if (e.type === 'tool-start') lastNode = addTool(e.tool, e.args, e.requiresSandbox);
-        else if (e.type === 'tool-end') finishTool(lastNode, e.result);
+        if (e.type === 'thinking') {
+          const en = { t: 'thinking', text: e.content };
+          s.entries.push(en); appendEntry(en);
+        } else if (e.type === 'tool-start') {
+          const en = { t: 'tool', tool: e.tool, args: e.args, needs: e.requiresSandbox, result: null };
+          s.entries.push(en);
+          liveTool = { en, node: appendEntry(en) };
+        } else if (e.type === 'tool-end' && liveTool) {
+          liveTool.en.result = e.result;
+          fillTool(liveTool.node, liveTool.en);
+          saveSessions();
+        }
       }
     });
     const r = await h.run(task);
-    addAssistant(r.result || '(空结果)');
+    s.messages = r.messages || s.messages;
+    const en = { t: 'assistant', text: r.result || '(空结果)' };
+    s.entries.push(en); appendEntry(en);
   } catch (e) {
-    addSystem('agent 出错: ' + ((e && e.message) || String(e)));
+    const en = { t: 'system', text: 'agent 出错: ' + ((e && e.message) || String(e)) };
+    s.entries.push(en); appendEntry(en);
   } finally {
+    saveSessions();
     busy = false;
     $('btn-send').disabled = false;
     $('btn-demo').disabled = false;
   }
 }
+
+/* ---------- tools list ---------- */
+$('tool-list').innerHTML = Object.entries(tools)
+  .map(([n, t]) => `<div><span>${n}</span><span class="tag ${t.requiresSandbox ? 'sandbox' : ''}">${t.requiresSandbox ? 'sandbox' : 'cache'}</span></div>`)
+  .join('');
 
 $('btn-demo').onclick = () => run(new ScriptedModel(scriptedPlan()), '演示：缓存写入 → 沙箱执行');
 
@@ -222,28 +388,29 @@ $('btn-send').onclick = () => {
   const model = $('m-model').value.trim() || 'gpt-4o-mini';
   if (!baseUrl || !apiKey) { addSystem('先在设置里填写 Base URL 和 API Key，或点“演示”。'); openDrawer(); return; }
   input.value = '';
-  run(new OpenAIProvider({ baseUrl, apiKey, model }), task);
+  const provider = new OpenAIProvider({
+    baseUrl, apiKey, model,
+    reasoningEffort: $('m-effort').checked ? 'medium' : ''
+  });
+  run(provider, task);
 };
 input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('btn-send').click(); }
 });
 
-/* settings drawer */
-const drawer = $('drawer'), overlay = $('overlay');
-const openDrawer = () => { drawer.classList.add('open'); overlay.classList.add('show'); };
-const closeDrawer = () => { drawer.classList.remove('open'); overlay.classList.remove('show'); };
+/* ---------- drawers ---------- */
+const overlay = $('overlay');
+const openDrawer = () => { $('drawer').classList.add('open'); overlay.classList.add('show'); };
+const openConv = () => { $('conv').classList.add('open'); overlay.classList.add('show'); };
+const closeDrawers = () => { $('drawer').classList.remove('open'); $('conv').classList.remove('open'); overlay.classList.remove('show'); };
 $('btn-settings').onclick = openDrawer;
-$('btn-close').onclick = closeDrawer;
-overlay.onclick = closeDrawer;
+$('btn-close').onclick = closeDrawers;
+$('btn-conv').onclick = () => { renderConvList(); openConv(); };
+$('conv-close').onclick = closeDrawers;
+overlay.onclick = closeDrawers;
+$('btn-new-conv').onclick = () => { newSession(); closeDrawers(); };
 
-/* persisted settings */
-for (const k of ['base', 'model']) {
-  const v = localStorage.getItem('agent-' + k);
-  if (v) $('m-' + k).value = v;
-}
-$('m-base').addEventListener('change', () => localStorage.setItem('agent-base', $('m-base').value));
-$('m-model').addEventListener('change', () => localStorage.setItem('agent-model', $('m-model').value));
-$('m-image').value = getImage();
+/* ---------- image ---------- */
 $('m-image').addEventListener('change', () => {
   try { setImage($('m-image').value.trim()); addSystem('镜像已更新，刷新页面后生效。'); }
   catch (e) { addSystem(e.message); }
@@ -260,7 +427,7 @@ const pickImage = (key) => {
 $('img-debian').onclick = () => pickImage('debian');
 $('img-alpine').onclick = () => pickImage('alpine');
 
-/* model discovery */
+/* ---------- model discovery ---------- */
 $('btn-models').onclick = async () => {
   const baseUrl = $('m-base').value.trim();
   const apiKey = $('m-key').value.trim();
@@ -271,18 +438,54 @@ $('btn-models').onclick = async () => {
     const sel = $('m-model-list');
     sel.innerHTML = ids.map(i => '<option>' + i + '</option>').join('');
     sel.style.display = ids.length ? 'block' : 'none';
-    if (ids.length) $('m-model').value = ids[0];
+    if (ids.length) { $('m-model').value = ids[0]; saveSettings(); }
     addSystem('可用模型 ' + ids.length + ' 个: ' + ids.join(', '));
   } catch (e) { addSystem(e.message); }
 };
-$('m-model-list').onchange = (e) => { $('m-model').value = e.target.value; };
+$('m-model-list').onchange = (e) => { $('m-model').value = e.target.value; saveSettings(); };
 
-/* diagnostics */
+/* ---------- terminal ---------- */
+const termOut = $('term-out');
+let termBuf = [];
+vm.hooks.out = (t) => {
+  termBuf.push(t);
+  if (termBuf.length > 800) termBuf = termBuf.slice(-800);
+  termOut.textContent = termBuf.join('');
+  termOut.scrollTop = termOut.scrollHeight;
+};
+$('btn-term').onclick = () => {
+  $('term').classList.toggle('open');
+  if ($('term').classList.contains('open')) $('term-cmd').focus();
+};
+$('term-close').onclick = () => $('term').classList.remove('open');
+$('term-cmd').addEventListener('keydown', async (e) => {
+  if (e.key !== 'Enter') return;
+  const cmd = e.target.value.trim();
+  if (!cmd) return;
+  e.target.value = '';
+  termBuf.push('\n$ ' + cmd + '\n');
+  termOut.textContent = termBuf.join('');
+  termOut.scrollTop = termOut.scrollHeight;
+  try {
+    const r = await vm.execCapture(cmd);
+    termBuf.push('[exit ' + r.status + ']\n');
+    termOut.textContent = termBuf.join('');
+    termOut.scrollTop = termOut.scrollHeight;
+  } catch (err) {
+    termBuf.push('[error] ' + ((err && err.message) || err) + '\n');
+    termOut.textContent = termBuf.join('');
+  }
+});
+
+/* ---------- diagnostics ---------- */
 const diag = initDiagnostics('diag');
 $('btn-diag').onclick = () => diag.checkDeps();
-$('btn-copy').onclick = () => { navigator.clipboard.writeText(document.querySelector('#diag pre').textContent).catch(() => {}); };
 
-addSystem('准备就绪。点“演示”可在无 API Key 的情况下走完整链路。');
+/* ---------- boot ---------- */
+renderConvList();
+rebuild();
+setSandbox('CACHE');
+if (!cur().entries.length) addSystem('准备就绪。点“演示”可在无 API Key 的情况下走完整链路；点“终端”可直接操作沙箱。');
 </script>
 </body>
 </html>

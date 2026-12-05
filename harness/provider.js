@@ -47,11 +47,12 @@ const TOOL_SPECS = [
 ];
 
 export class OpenAIProvider {
-  constructor({ baseUrl, apiKey, model, system }) {
+  constructor({ baseUrl, apiKey, model, system, reasoningEffort }) {
     this.baseUrl = normalize(baseUrl);
     this.apiKey = apiKey || '';
     this.model = model || 'gpt-4o-mini';
-    this.system = system || 'You are a coding agent. Inspect and modify the workspace with the provided tools. Keep replies short.';
+    this.system = system || 'You are a coding agent. Inspect and modify the workspace with the provided tools. Keep replies short and use markdown when helpful.';
+    this.reasoningEffort = reasoningEffort || '';
   }
 
   async listModels() {
@@ -88,6 +89,7 @@ export class OpenAIProvider {
       tools: TOOL_SPECS,
       tool_choice: 'auto'
     };
+    if (this.reasoningEffort) body.reasoning_effort = this.reasoningEffort;
     for (let attempt = 0; ; attempt++) {
       const r = await fetch(this.baseUrl + '/chat/completions', {
         method: 'POST',
@@ -102,9 +104,9 @@ export class OpenAIProvider {
           const tc = msg.tool_calls[0];
           let args = {};
           try { args = JSON.parse(tc.function.arguments || '{}'); } catch (e) {}
-          return { type: 'tool', tool: tc.function.name.replace('_', '.'), args, callId: tc.id };
+          return { type: 'tool', tool: tc.function.name.replace('_', '.'), args, callId: tc.id, thinking: thinkingOf(msg) };
         }
-        return { type: 'final', content: msg.content || '' };
+        return { type: 'final', content: msg.content || '', thinking: thinkingOf(msg) };
       }
       const text = await r.text();
       if (attempt < 2 && (r.status === 429 || r.status >= 500)) {
@@ -120,6 +122,12 @@ function normalize(base) {
   const b = (base || '').replace(/\/+$/, '');
   if (!b) return '';
   return /\/v\d+$/.test(b) ? b : b + '/v1';
+}
+
+function thinkingOf(msg) {
+  const t = msg && (msg.reasoning_content || msg.reasoning);
+  if (!t) return '';
+  return typeof t === 'string' ? t : JSON.stringify(t);
 }
 
 function errorMessage(t) {
