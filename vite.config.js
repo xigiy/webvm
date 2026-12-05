@@ -39,6 +39,7 @@ export default defineConfig({
 				{ src: 'harness/skills.js', dest: 'harness' },
 				{ src: 'harness/wasm.js', dest: 'harness' },
 				{ src: 'harness/plugins.js', dest: 'harness' },
+				{ src: 'harness/zip.js', dest: 'harness' },
 				{ src: 'harness/editor.js', dest: 'harness' },
 				{ src: 'harness/vendor/', dest: 'harness' },
 				{ src: 'harness/vm-worker.js', dest: 'harness' },
