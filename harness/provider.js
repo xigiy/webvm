@@ -10,12 +10,13 @@ const DEFAULT_SYSTEM = [
 ].join(' ');
 
 export class OpenAIProvider {
-  constructor({ baseUrl, apiKey, model, system, reasoningEffort }) {
+  constructor({ baseUrl, apiKey, model, system, reasoningEffort, stream = true }) {
     this.baseUrl = normalize(baseUrl);
     this.apiKey = apiKey || '';
     this.model = model || 'gpt-4o-mini';
     this.system = system || DEFAULT_SYSTEM;
     this.reasoningEffort = reasoningEffort || '';
+    this.stream = stream;
   }
 
   async listModels() {
@@ -45,7 +46,7 @@ export class OpenAIProvider {
     });
   }
 
-  async next(messages, tools, signal) {
+  async next(messages, tools, signal, onDelta = () => {}) {
     const { specs, names } = toolSpecsFor(tools || {});
     const body = {
       model: this.model,
@@ -54,6 +55,20 @@ export class OpenAIProvider {
     };
     if (specs.length) body.tools = specs;
     if (this.reasoningEffort) body.reasoning_effort = this.reasoningEffort;
+
+    if (this.stream) {
+      try {
+        return await this._stream(body, names, signal, onDelta);
+      } catch (e) {
+        if (e && e.name === 'AbortError') throw e;
+        if (e && e.streamStarted) throw e;
+        // Server may not support streaming (or stream_options). Fall back silently.
+      }
+    }
+    return this._plain(body, names, signal);
+  }
+
+  async _plain(body, names, signal) {
     for (let attempt = 0; ; attempt++) {
       const r = await fetch(this.baseUrl + '/chat/completions', {
         method: 'POST',
@@ -61,25 +76,7 @@ export class OpenAIProvider {
         body: JSON.stringify(body),
         signal
       });
-      if (r.ok) {
-        const j = await r.json();
-        const msg = j.choices && j.choices[0] && j.choices[0].message;
-        if (!msg) throw new Error('model returned no message');
-        if (msg.tool_calls && msg.tool_calls.length) {
-          const tc = msg.tool_calls[0];
-          let args = {};
-          try { args = JSON.parse(tc.function.arguments || '{}'); } catch (e) {}
-          return {
-            type: 'tool',
-            tool: names[tc.function.name] || tc.function.name.replace(/_/g, '.'),
-            args,
-            callId: tc.id,
-            thinking: thinkingOf(msg),
-            usage: j.usage
-          };
-        }
-        return { type: 'final', content: msg.content || '', thinking: thinkingOf(msg), usage: j.usage };
-      }
+      if (r.ok) return parseMessage(await r.json(), names);
       const text = await r.text();
       if (attempt < 2 && (r.status === 429 || r.status >= 500)) {
         await new Promise(res => setTimeout(res, 1200 * (attempt + 1)));
@@ -87,6 +84,104 @@ export class OpenAIProvider {
       }
       throw new Error('模型接口 ' + r.status + ': ' + errorMessage(text));
     }
+  }
+
+  async _stream(body, names, signal, onDelta) {
+    const r = await fetch(this.baseUrl + '/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + this.apiKey },
+      body: JSON.stringify({ ...body, stream: true, stream_options: { include_usage: true } }),
+      signal
+    });
+    if (!r.ok) {
+      const text = await r.text();
+      const err = new Error('模型接口 ' + r.status + ': ' + errorMessage(text));
+      err.status = r.status;
+      throw err;
+    }
+    if (!r.body) throw new Error('当前环境不支持流式响应');
+    const ctype = r.headers.get('content-type') || '';
+    if (!ctype.includes('text/event-stream')) {
+      // Some gateways ignore stream:true and answer with plain JSON.
+      return parseMessage(await r.json(), names);
+    }
+
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    let content = '';
+    let thinking = '';
+    let usage = null;
+    let started = false;
+    const tcMap = new Map();
+
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          let line = buf.slice(0, nl);
+          buf = buf.slice(nl + 1);
+          line = line.replace(/\r$/, '');
+          if (!line.startsWith('data:')) continue;
+          const data = line.slice(5).trim();
+          if (!data || data === '[DONE]') continue;
+          let j;
+          try { j = JSON.parse(data); } catch (e) { continue; }
+          if (j.usage) usage = j.usage;
+          const d = j.choices && j.choices[0] && j.choices[0].delta;
+          if (!d) continue;
+          const reason = d.reasoning_content || (typeof d.reasoning === 'string' ? d.reasoning : '');
+          if (reason) {
+            thinking += reason;
+            onDelta('thinking', reason);
+          }
+          if (d.content) {
+            content += d.content;
+            started = true;
+            onDelta('text', d.content);
+          }
+          if (d.tool_calls) {
+            for (const tc of d.tool_calls) {
+              const idx = tc.index || 0;
+              if (!tcMap.has(idx)) tcMap.set(idx, { id: '', name: '', args: '' });
+              const t = tcMap.get(idx);
+              if (tc.id) t.id = tc.id;
+              if (tc.function) {
+                if (tc.function.name) t.name += tc.function.name;
+                if (tc.function.arguments) t.args += tc.function.arguments;
+              }
+            }
+          }
+        }
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      const err = new Error((e && e.message) || String(e));
+      err.streamStarted = started;
+      throw err;
+    }
+
+    const calls = [...tcMap.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(x => x[1])
+      .filter(t => t.name);
+    if (calls.length) {
+      const tc = calls[0];
+      let args = {};
+      try { args = JSON.parse(tc.args || '{}'); } catch (e) {}
+      return {
+        type: 'tool',
+        tool: names[tc.name] || tc.name.replace(/_/g, '.'),
+        args,
+        callId: tc.id || ('call_' + Date.now()),
+        thinking,
+        usage
+      };
+    }
+    return { type: 'final', content, thinking, usage };
   }
 }
 
@@ -111,6 +206,25 @@ export function toolSpecsFor(tools) {
     });
   }
   return { specs, names };
+}
+
+function parseMessage(j, names) {
+  const msg = j.choices && j.choices[0] && j.choices[0].message;
+  if (!msg) throw new Error('model returned no message');
+  if (msg.tool_calls && msg.tool_calls.length) {
+    const tc = msg.tool_calls[0];
+    let args = {};
+    try { args = JSON.parse(tc.function.arguments || '{}'); } catch (e) {}
+    return {
+      type: 'tool',
+      tool: names[tc.function.name] || tc.function.name.replace(/_/g, '.'),
+      args,
+      callId: tc.id,
+      thinking: thinkingOf(msg),
+      usage: j.usage
+    };
+  }
+  return { type: 'final', content: msg.content || '', thinking: thinkingOf(msg), usage: j.usage };
 }
 
 function normalize(base) {

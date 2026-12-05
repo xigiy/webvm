@@ -1,6 +1,6 @@
 // Minimal Agent Harness draft.
 // Two-tier execution: cache/workspace tools run directly; sandbox tools lazily boot the VM.
-import { vm } from './vm-main.js?v=15';
+import { vm } from './vm-main.js?v=16';
 
 // --- Tier 0: browser workspace (OPFS) ---------------------------------------
 const dirOf = async (create = true) => {
@@ -55,6 +55,35 @@ export const workspace = {
     const d = await this._dir();
     await d.removeEntry(name);
     return { ok: true, name };
+  },
+  // Full snapshot of the workspace (binary safe). Used for step-level undo.
+  async snapshot() {
+    const d = await this._dir();
+    const out = [];
+    for await (const [n, h] of d.entries()) {
+      if (h.kind !== 'file') continue;
+      const f = await h.getFile();
+      out.push({ name: n, data: await f.arrayBuffer() });
+    }
+    return out;
+  },
+  async restore(files) {
+    const d = await this._dir();
+    const keep = new Set((files || []).map(f => f.name));
+    const drop = [];
+    for await (const [n, h] of d.entries()) {
+      if (h.kind === 'file' && !keep.has(n)) drop.push(n);
+    }
+    for (const n of drop) {
+      try { await d.removeEntry(n); } catch (e) {}
+    }
+    for (const f of files || []) {
+      const fh = await d.getFileHandle(f.name, { create: true });
+      const w = await fh.createWritable();
+      await w.write(new Blob([f.data]));
+      await w.close();
+    }
+    return { restored: (files || []).length };
   }
 };
 
@@ -148,13 +177,14 @@ export const tools = {
 
 // --- Loop -------------------------------------------------------------------
 export class Harness {
-  constructor({ model, maxSteps = 8, onEvent = () => {}, history = [], approve = null, signal = null }) {
+  constructor({ model, maxSteps = 8, onEvent = () => {}, history = [], approve = null, signal = null, onStep = null }) {
     this.model = model;
     this.maxSteps = maxSteps;
     this.onEvent = onEvent;
     this.history = history;
     this.approve = approve;
     this.signal = signal;
+    this.onStep = onStep;
   }
 
   _aborted() {
@@ -167,7 +197,12 @@ export class Harness {
     const t0 = performance.now();
     for (let i = 0; i < this.maxSteps; i++) {
       this._aborted();
-      const action = await this.model.next(messages, tools, this.signal);
+      this.onEvent({ type: 'step', n: i + 1 });
+      if (this.onStep) await this.onStep(i + 1, messages);
+      this._aborted();
+      const action = await this.model.next(messages, tools, this.signal, (kind, text) => {
+        this.onEvent({ type: kind === 'thinking' ? 'thinking-delta' : 'assistant-delta', content: text });
+      });
       stats.steps++;
       if (!action) { stats.ms = Math.round(performance.now() - t0); return { done: true, result: '(no action)', messages, stats }; }
       if (action.usage && action.usage.total_tokens) stats.tokens += action.usage.total_tokens;

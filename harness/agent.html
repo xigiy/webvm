@@ -86,6 +86,19 @@
 
   .msg .meta { margin-top: 7px; font-size: 11px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .msg .meta button { padding: 1px 8px; font-size: 11px; border-radius: 5px; background: #131a28; border-color: var(--line); }
+  .msg.streaming .bubble::after { content: '▍'; color: var(--accent); animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .progress { padding: 0; border-style: solid; }
+  .progress summary { padding: 8px 11px; color: var(--muted); font-size: 12px; }
+  .progress .steps { padding: 0 11px 10px; white-space: normal; color: var(--text); font-size: 12px; margin-top: 0; }
+  .step { border-top: 1px dashed #1d2534; padding: 8px 0; font-size: 12px; }
+  .step .sh { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .step .sh b { color: var(--text); font-weight: 600; }
+  .step .sh button { margin-left: auto; padding: 1px 7px; font-size: 11px; border-radius: 5px; }
+  .step .think-t { color: #9fb0c9; white-space: pre-wrap; margin-top: 5px; }
+  .tool-mini { margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: #0b1018; }
+  .tool-mini .tn { font-size: 11px; color: var(--green); margin-bottom: 4px; }
+  .tool-mini pre { margin: 3px 0 0; padding: 5px 7px; max-height: 130px; background: #070a10; border: 1px solid var(--line); border-radius: 5px; font: 11px/1.45 ui-monospace, monospace; white-space: pre-wrap; overflow: auto; }
   .file-item { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; margin-bottom: 5px; font-size: 12px; }
   .file-item .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .file-item button { padding: 2px 7px; font-size: 11px; }
@@ -229,13 +242,13 @@
 </div>
 
 <script type="module">
-import { Harness, ScriptedModel, scriptedPlan, tools, workspace, sandbox } from './agent.js?v=15';
-import { OpenAIProvider } from './provider.js?v=15';
-import { initDiagnostics } from './diag.js?v=15';
-import { vm, setImage, getImage } from './vm-main.js?v=15';
-import { webTools, webConfig } from './web.js?v=15';
-import { connectServer } from './mcp.js?v=15';
-import * as skills from './skills.js?v=15';
+import { Harness, ScriptedModel, scriptedPlan, tools, workspace, sandbox } from './agent.js?v=16';
+import { OpenAIProvider } from './provider.js?v=16';
+import { initDiagnostics } from './diag.js?v=16';
+import { vm, setImage, getImage } from './vm-main.js?v=16';
+import { webTools, webConfig } from './web.js?v=16';
+import { connectServer } from './mcp.js?v=16';
+import * as skills from './skills.js?v=16';
 
 Object.assign(tools, webTools);
 
@@ -370,11 +383,19 @@ function makeEntry(entry) {
     meta.appendChild(span);
     if (entry.task) {
       const b = document.createElement('button');
-      b.textContent = '重新生成';
+      b.textContent = entry.aborted ? '撤销并重新生成' : '重新生成';
       b.onclick = () => regenerate(entry);
       meta.appendChild(b);
     }
     if (meta.textContent || entry.task) bubble.appendChild(meta);
+    return n;
+  }
+  if (entry.t === 'progress') {
+    const n = document.createElement('div');
+    n.className = 'msg';
+    n.innerHTML = '<div class="avatar">思</div><details class="think progress"><summary></summary><div class="steps"></div></details>';
+    n.querySelector('details').open = !!entry.running;
+    renderProgress(n, entry);
     return n;
   }
   if (entry.t === 'thinking') {
@@ -428,6 +449,96 @@ function appendEntry(entry) {
 function rebuild() {
   transcript.innerHTML = '';
   for (const e of cur().entries) appendEntry(e);
+}
+
+/* ---------- step snapshots (undo) ---------- */
+// Snapshots live in memory and are kept for at most the 3 most recent conversations.
+const snapStore = new Map();
+function pruneSnaps() {
+  const keep = new Set(sessions.slice(0, 3).map(s => s.id));
+  for (const id of [...snapStore.keys()]) if (!keep.has(id)) snapStore.delete(id);
+}
+function hasSnapshot(entry, n) {
+  const m = snapStore.get(cur().id);
+  const arr = m && m.get(entry.runId);
+  return !!(arr && arr.some(x => x.step === n));
+}
+
+async function undoStep(entry, n) {
+  if (busy) return;
+  const s = cur();
+  const m = snapStore.get(s.id);
+  const arr = m && m.get(entry.runId);
+  const rec = arr && arr.find(x => x.step === n);
+  if (!rec) { addSystem('该步骤的回退点已过期（仅保留最近三个对话的回退点）。'); return; }
+  if (!confirm('撤销到第 ' + n + ' 步之前？将回退工作区文件，并丢弃该步及之后的对话。')) return;
+  try { await workspace.restore(rec.files); }
+  catch (e) { addSystem('文件回退失败: ' + ((e && e.message) || e)); return; }
+  s.messages = (s.messages || []).slice(0, rec.msgLen);
+  s.entries = s.entries.slice(0, rec.entriesLen);
+  const prog = s.entries.find(x => x.t === 'progress' && x.runId === entry.runId);
+  if (prog) {
+    prog.steps = (prog.steps || []).filter(x => x.n < n);
+    if (!prog.steps.length) s.entries = s.entries.filter(x => x !== prog);
+  }
+  if (arr) {
+    const rest = arr.filter(x => x.step < n);
+    arr.length = 0;
+    arr.push(...rest);
+  }
+  saveSessions(); rebuild();
+  input.value = entry.task || '';
+  input.focus();
+  addSystem('已撤销到第 ' + n + ' 步之前，文件已回退。可编辑后重新发送。');
+}
+
+function renderProgress(node, entry) {
+  const steps = entry.steps || [];
+  let tools = 0;
+  for (const st of steps) tools += (st.tools || []).length;
+  node.querySelector('summary').textContent =
+    '已思考 ' + steps.length + ' 步，使用 ' + tools + ' 个工具' + (entry.running ? ' · 执行中…' : '');
+  const box = node.querySelector('.steps');
+  box.innerHTML = '';
+  for (const st of steps) {
+    const d = document.createElement('div');
+    d.className = 'step';
+    const sh = document.createElement('div');
+    sh.className = 'sh';
+    const b = document.createElement('b');
+    b.textContent = '第 ' + st.n + ' 步';
+    sh.appendChild(b);
+    if (hasSnapshot(entry, st.n)) {
+      const u = document.createElement('button');
+      u.textContent = '撤销此步';
+      u.onclick = () => undoStep(entry, st.n);
+      sh.appendChild(u);
+    }
+    d.appendChild(sh);
+    if (st.think) {
+      const t = document.createElement('div');
+      t.className = 'think-t';
+      t.textContent = st.think;
+      d.appendChild(t);
+    }
+    for (const t of st.tools || []) {
+      const tm = document.createElement('div');
+      tm.className = 'tool-mini';
+      const tn = document.createElement('div');
+      tn.className = 'tn';
+      tn.textContent = t.tool + (t.needs ? ' [sandbox]' : '') + (t.result && t.result.denied ? ' [拒绝]' : '');
+      const inp = document.createElement('pre');
+      inp.textContent = JSON.stringify(t.args || {});
+      tm.appendChild(tn); tm.appendChild(inp);
+      if (t.result !== undefined && t.result !== null) {
+        const out = document.createElement('pre');
+        out.textContent = JSON.stringify(t.result);
+        tm.appendChild(out);
+      }
+      d.appendChild(tm);
+    }
+    box.appendChild(d);
+  }
 }
 
 /* ---------- status ---------- */
@@ -488,43 +599,100 @@ async function startRun(task, opts = {}) {
     userEntry = { t: 'user', text: task, runId: rid, msgLen: (s.messages || []).length };
     s.entries.push(userEntry); appendEntry(userEntry); renderConvList();
   }
+  const progress = { t: 'progress', runId: rid, steps: [], running: true, task, msgLen: userEntry.msgLen };
+  s.entries.push(progress);
+  const progressNode = appendEntry(progress);
+  let packMap = snapStore.get(s.id);
+  if (!packMap) { packMap = new Map(); snapStore.set(s.id, packMap); }
+  packMap.set(rid, []);
+  while (packMap.size > 10) packMap.delete(packMap.keys().next().value);
+  pruneSnaps();
   saveSessions();
+  let live = null;
   try {
     const h = new Harness({
       model: opts.model || currentProvider(),
       history: s.messages || [],
       signal: abortCtrl.signal,
       approve: opts.skipApproval ? null : defaultApprove(),
+      onStep: async (n, messages) => {
+        try {
+          const files = await workspace.snapshot();
+          const pm = snapStore.get(s.id);
+          const arr = pm && pm.get(rid);
+          if (arr) {
+            arr.push({ step: n, msgLen: messages.length, entriesLen: s.entries.length, files });
+            while (arr.length > 50) arr.shift();
+            pruneSnaps();
+          }
+        } catch (e) { /* workspace unavailable */ }
+      },
       onEvent: (e) => {
-        if (e.type === 'thinking') {
-          const en = { t: 'thinking', text: e.content, runId: rid };
-          s.entries.push(en); appendEntry(en);
+        if (e.type === 'step') {
+          progress.steps.push({ n: e.n, think: '', tools: [] });
+          renderProgress(progressNode, progress);
+        } else if (e.type === 'thinking') {
+          const st = progress.steps[progress.steps.length - 1];
+          if (!st) return;
+          st.think = e.content;
+          renderProgress(progressNode, progress);
         } else if (e.type === 'tool-start') {
-          const en = { t: 'tool', tool: e.tool, args: e.args, needs: e.requiresSandbox, result: null, runId: rid };
-          s.entries.push(en);
-          liveTool = { en, node: appendEntry(en) };
-        } else if (e.type === 'tool-end' && liveTool) {
-          liveTool.en.result = e.result;
-          fillTool(liveTool.node, liveTool.en);
+          const st = progress.steps[progress.steps.length - 1];
+          if (!st) return;
+          st.tools.push({ tool: e.tool, args: e.args, needs: e.requiresSandbox, result: null });
+          renderProgress(progressNode, progress);
+        } else if (e.type === 'tool-end' || e.type === 'tool-denied') {
+          const st = progress.steps[progress.steps.length - 1];
+          if (!st || !st.tools.length) return;
+          const tool = st.tools[st.tools.length - 1];
+          tool.result = e.type === 'tool-denied' ? { denied: true } : e.result;
+          renderProgress(progressNode, progress);
           saveSessions();
-        } else if (e.type === 'tool-denied' && liveTool) {
-          liveTool.en.result = { denied: true };
-          fillTool(liveTool.node, liveTool.en);
-          saveSessions();
+        } else if (e.type === 'assistant-delta') {
+          if (!live) {
+            const en = { t: 'assistant', text: '', runId: rid, msgLen: userEntry.msgLen };
+            s.entries.push(en);
+            const node = appendEntry(en);
+            node.classList.add('streaming');
+            live = { en, node };
+          }
+          live.en.text += e.content;
+          live.node.querySelector('.bubble').textContent = live.en.text;
+          const chat = document.querySelector('.chat');
+          chat.scrollTop = chat.scrollHeight;
         }
       }
     });
     const r = await h.run(task);
     s.messages = r.messages || s.messages;
-    const en = { t: 'assistant', text: r.result || '(空结果)', meta: r.stats, runId: rid, task, msgLen: userEntry.msgLen };
-    s.entries.push(en); appendEntry(en);
+    if (live) {
+      live.en.text = r.result || live.en.text || '(空结果)';
+      live.en.meta = r.stats;
+      live.en.task = task;
+      live.node.classList.remove('streaming');
+      live.node.replaceWith(makeEntry(live.en));
+      live = null;
+    } else {
+      const en = { t: 'assistant', text: r.result || '(空结果)', meta: r.stats, runId: rid, task, msgLen: userEntry.msgLen };
+      s.entries.push(en); appendEntry(en);
+    }
   } catch (e) {
-    if (e && e.name === 'AbortError') {
-      addSystem('已停止。', { runId: rid });
+    if (live) {
+      live.en.text = live.en.text || '（未产生输出）';
+      live.en.aborted = true;
+      live.en.task = task;
+      live.node.classList.remove('streaming');
+      live.node.replaceWith(makeEntry(live.en));
+      live = null;
+      if (!(e && e.name === 'AbortError')) addSystem('生成中断: ' + ((e && e.message) || e), { runId: rid });
+    } else if (e && e.name === 'AbortError') {
+      addSystem('已停止。', { runId: rid, task, msgLen: userEntry.msgLen, retry: true });
     } else {
       addSystem('agent 出错: ' + ((e && e.message) || String(e)), { runId: rid, task, msgLen: userEntry.msgLen, retry: true });
     }
   } finally {
+    progress.running = false;
+    if (progressNode.isConnected) renderProgress(progressNode, progress);
     saveSessions();
     busy = false;
     abortCtrl = null;
@@ -539,6 +707,12 @@ async function regenerate(entry) {
   const idx = s.entries.findIndex(e => e.t === 'user' && e.runId === rid);
   if (idx < 0) { addSystem('找不到对应的用户消息，无法重试。'); return; }
   const user = s.entries[idx];
+  const pm = snapStore.get(s.id);
+  const arr = pm && pm.get(rid);
+  if (arr && arr.length) {
+    try { await workspace.restore(arr[0].files); }
+    catch (e) { addSystem('文件回退失败: ' + ((e && e.message) || e)); }
+  }
   s.entries = s.entries.slice(0, idx + 1);
   s.messages = (s.messages || []).slice(0, user.msgLen || 0);
   saveSessions(); rebuild();
