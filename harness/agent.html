@@ -85,6 +85,11 @@
   label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
   input, select { width: 100%; background: #0b0f17; color: var(--text); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; font: inherit; outline: none; }
   input:focus, select:focus { border-color: #33507f; }
+  textarea#m-prompt { width: 100%; background: #0b0f17; color: var(--text); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; font: inherit; outline: none; resize: vertical; }
+  textarea#m-prompt:focus { border-color: #33507f; }
+  .doc-row { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
+  .doc-row .muted { flex: 1; }
+  .doc-row button { font-size: 11px; padding: 2px 8px; border-radius: 5px; }
   .check { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 13px; color: var(--text); }
   .check input { width: auto; }
   .btn-row { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
@@ -217,6 +222,7 @@
   .plugin-item .desc { color: var(--muted); margin-top: 4px; }
   .plugin-item .perms { margin-top: 5px; display: flex; flex-wrap: wrap; gap: 4px; }
   .plugin-item .perm { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: #1a2230; border: 1px solid var(--line); color: var(--muted); }
+  .plugin-item .perm.official { background: #12201e; border-color: #255a50; color: #b9f0e5; }
   .plugin-item .row2 { display: flex; gap: 5px; margin-top: 7px; flex-wrap: wrap; }
   .plugin-item .row2 button { padding: 2px 8px; font-size: 11px; border-radius: 5px; }
   .plugin-item .on { color: var(--green); }
@@ -244,6 +250,14 @@
     .bottom-nav button span.ico { font-size: 16px; line-height: 1; }
     .bottom-nav button.active { color: var(--accent); }
     .bubble { padding: 8px 11px; }
+  }
+  @media (max-width: 899px) {
+    #editor { display: flex; flex-direction: column; }
+    #editor .code-wrap { height: calc(100dvh - 300px); min-height: 240px; }
+    #editor #ed-text { font-size: 16px; }
+    #editor .cm-host .cm-editor { font-size: 16px; }
+    #editor .cm-host .cm-scroller { -webkit-overflow-scrolling: touch; }
+    #editor .code-wrap:focus-within { border-color: #33507f; }
   }
   @media (max-width: 560px) {
     .brand { font-size: 12.5px; }
@@ -374,6 +388,7 @@
   <h2>设置 <button id="btn-close" class="icon">关闭</button></h2>
   <div class="tabs" id="set-tabs">
     <button class="tab active" data-panel="model">模型</button>
+    <button class="tab" data-panel="prompt">提示</button>
     <button class="tab" data-panel="env">环境</button>
     <button class="tab" data-panel="tools">工具</button>
     <button class="tab" data-panel="ext">扩展</button>
@@ -395,7 +410,19 @@
     </div>
     <select id="m-model-list" style="display:none;margin-top:6px"></select>
     <label class="check"><input id="m-effort" type="checkbox"> 深度思考（reasoning_effort=medium）</label>
-    <div class="muted">浏览器直连需要接口允许 CORS；否则请配置反向代理。</div>
+    <label class="check"><input id="m-create" type="checkbox"> 创造模式（优先生成可安装插件 / 网页）</label>
+    <div class="muted">浏览器直连需要接口允许 CORS；否则请配置反向代理。创造模式会注入插件规范并开放 plugin.package 工具。</div>
+  </div>
+
+  <div class="panel" data-panel="prompt">
+    <h3>自定义提示词</h3>
+    <label>追加到系统提示词</label>
+    <textarea id="m-prompt" rows="6" placeholder="例如：始终用中文回答；修改文件前先说明计划；不要使用外部字体…"></textarea>
+    <h3>项目文件</h3>
+    <div class="muted">SOUL.md 与 AGENTS.md 从当前对话工作区根目录读取，自动拼接到系统提示词。</div>
+    <div class="doc-row"><span id="soul-status" class="muted">SOUL.md：未找到</span><button id="edit-soul">编辑 SOUL.md</button></div>
+    <div class="doc-row"><span id="agents-status" class="muted">AGENTS.md：未找到</span><button id="edit-agents">编辑 AGENTS.md</button></div>
+    <div class="btn-row"><button id="docs-refresh">刷新状态</button></div>
   </div>
 
   <div class="panel" data-panel="env">
@@ -454,14 +481,14 @@
 
   <div class="panel" data-panel="plugins">
     <h3>插件</h3>
-    <div class="muted">插件是单文件 HTML，运行在无同源权限的沙箱 iframe 中；只能通过声明的权限调用宿主 API。当前版本只支持自包含 HTML（资源请用 data URI 内联）。</div>
+    <div class="muted">官方插件是内置能力（编辑器 / 运行器 / Linux 沙箱），停用后会真正移除对应入口与工具。自定义插件是单文件 HTML，运行在无同源权限的沙箱 iframe 中，只能通过声明的权限调用宿主 API。</div>
     <div class="btn-row">
       <button id="plugin-import-btn" class="primary">导入 .zip</button>
       <button id="plugin-sample">安装示例插件</button>
       <input id="plugin-import" type="file" accept=".zip,application/zip" style="display:none">
     </div>
     <div id="plugin-list" style="margin-top:10px"></div>
-    <div class="muted" style="margin-top:8px">未启用的插件只能试用 30 秒，试用期禁止写入工作区，存储仅保存在内存中。</div>
+    <div class="muted" style="margin-top:8px">未启用的自定义插件只能试用 30 秒，试用期禁止写入工作区，存储仅保存在内存中。</div>
   </div>
 
   <div class="panel" data-panel="usage">
@@ -510,19 +537,60 @@
 <div class="ctx-menu" id="ctx-menu"></div>
 
 <script type="module">
-import { Harness, ScriptedModel, scriptedPlan, tools, workspace, sandbox } from './agent.js?v=18';
-import { OpenAIProvider } from './provider.js?v=18';
-import { initDiagnostics } from './diag.js?v=18';
-import { vm, setImage, getImage } from './vm-main.js?v=18';
-import { webTools, webConfig } from './web.js?v=18';
-import { connectServer } from './mcp.js?v=18';
-import * as skills from './skills.js?v=18';
-import { wasm, wasmTools } from './wasm.js?v=18';
-import * as plugins from './plugins.js?v=18';
-import { createEditor, modeFor } from './editor.js?v=18';
+import { Harness, ScriptedModel, scriptedPlan, tools, workspace, sandbox } from './agent.js?v=19';
+import { OpenAIProvider, DEFAULT_SYSTEM } from './provider.js?v=19';
+import { initDiagnostics } from './diag.js?v=19';
+import { vm, setImage, getImage } from './vm-main.js?v=19';
+import { webTools, webConfig } from './web.js?v=19';
+import { connectServer } from './mcp.js?v=19';
+import * as skills from './skills.js?v=19';
+import { wasm, wasmTools } from './wasm.js?v=19';
+import * as plugins from './plugins.js?v=19';
+import { createEditor } from './editor.js?v=19';
 
 Object.assign(tools, webTools);
 Object.assign(tools, wasmTools);
+
+/* ---------- capability gates (official plugins) ---------- */
+const ALL_TOOLS = { ...tools };
+const TOOL_CAPABILITY = {
+  'wasm.sqlite': 'wasm.sqlite',
+  'wasm.lua': 'wasm.lua',
+  'wasm.python': 'wasm.python',
+  'sandbox.hydrate': 'sandbox',
+  'sandbox.exec': 'sandbox',
+  'sandbox.list': 'sandbox'
+};
+const pluginPackageTool = {
+  requiresSandbox: false,
+  description: 'Creation mode only. Package plugin.json + index.html into an installable .zip in the current workspace.',
+  parameters: {
+    type: 'object',
+    properties: {
+      name: { type: 'string', description: 'Plugin display name' },
+      description: { type: 'string' },
+      version: { type: 'string' },
+      permissions: { type: 'array', items: { type: 'string' }, description: 'storage, fs:read, fs:write, clipboard, notify, agent' },
+      html: { type: 'string', description: 'Complete self-contained index.html' },
+      filename: { type: 'string' }
+    },
+    required: ['name', 'html']
+  },
+  run: (a) => plugins.packagePlugin(a)
+};
+function applyCapabilityGates() {
+  for (const [name, def] of Object.entries(ALL_TOOLS)) {
+    const cap = TOOL_CAPABILITY[name];
+    if (cap && !plugins.isCapabilityEnabled(cap)) delete tools[name];
+    else tools[name] = def;
+  }
+  if (settings.creation) tools['plugin.package'] = pluginPackageTool;
+  else delete tools['plugin.package'];
+  try { renderToolList(); } catch (e) { /* UI not ready yet */ }
+  if (input) input.placeholder = settings.creation
+    ? '描述要创建的插件或网页，例如：做一个番茄钟插件，支持开始/暂停'
+    : '给 agent 一个任务，例如：在工作区写 index.html，然后用文件预览打开';
+}
 
 const $ = (id) => document.getElementById(id);
 const transcript = $('transcript');
@@ -539,6 +607,8 @@ const restoreSettings = () => {
   $('m-key').value = settings.key || '';
   $('m-model').value = settings.model || '';
   $('m-effort').checked = !!settings.effort;
+  $('m-create').checked = !!settings.creation;
+  $('m-prompt').value = settings.prompt || '';
   $('m-approval').checked = !!settings.approval;
   $('m-web-provider').value = settings.webProvider || 'jina';
   $('m-web-key').value = settings.webKey || '';
@@ -554,7 +624,8 @@ const saveSettings = () => {
   settings = {
     ...settings,
     base: $('m-base').value, key: $('m-key').value, model: $('m-model').value,
-    effort: $('m-effort').checked, approval: $('m-approval').checked,
+    effort: $('m-effort').checked, creation: $('m-create').checked, prompt: $('m-prompt').value,
+    approval: $('m-approval').checked,
     webProvider: $('m-web-provider').value, webKey: $('m-web-key').value,
     sound: $('m-sound').checked, crossWs: $('m-cross').checked,
     priceIn: Number($('m-price-in').value) || 0, priceOut: Number($('m-price-out').value) || 0
@@ -563,14 +634,46 @@ const saveSettings = () => {
   webConfig.provider = settings.webProvider;
   webConfig.key = settings.webKey;
 };
-for (const id of ['m-base', 'm-key', 'm-model', 'm-web-provider', 'm-web-key', 'm-price-in', 'm-price-out']) {
+for (const id of ['m-base', 'm-key', 'm-model', 'm-web-provider', 'm-web-key', 'm-price-in', 'm-price-out', 'm-prompt']) {
   $(id).addEventListener('input', saveSettings);
   $(id).addEventListener('change', saveSettings);
 }
-for (const id of ['m-effort', 'm-approval', 'm-sound', 'm-cross']) {
-  $(id).addEventListener('change', saveSettings);
+for (const id of ['m-effort', 'm-approval', 'm-sound', 'm-cross', 'm-create']) {
+  $(id).addEventListener('change', () => { saveSettings(); applyCapabilityGates(); });
 }
 restoreSettings();
+applyCapabilityGates();
+
+/* ---------- prompt project files ---------- */
+const DOC_TEMPLATES = {
+  'SOUL.md': '# SOUL\n\n（在这里写下稳定的偏好、语气与价值观。Agent 每次运行都会读取本文件。）\n',
+  'AGENTS.md': '# AGENTS\n\n（项目级协作说明：目录结构、构建/测试命令、代码规范、禁止事项等。）\n'
+};
+async function refreshDocStatus() {
+  for (const [name, id] of [['SOUL.md', 'soul-status'], ['AGENTS.md', 'agents-status']]) {
+    const r = await readWorkspaceDoc(name);
+    $(id).textContent = name + '：' + (r ? (r.path + ' · ' + (r.text.trim() ? '已加载' : '空文件')) : '未找到（点击编辑创建）');
+  }
+}
+async function editDoc(name) {
+  if (!plugins.isCapabilityEnabled('editor')) {
+    addSystem('代码编辑器（官方插件）已停用，无法编辑 ' + name + '。可在 设置 → 插件 中启用。');
+    return;
+  }
+  try {
+    const r = await readWorkspaceDoc(name);
+    if (!r) await workspace.write(name, DOC_TEMPLATES[name] || '', currentId);
+    viewScope = currentId;
+    openEditor();
+    await renderEditorTree();
+    await openInEditor(name);
+    refreshDocStatus();
+  } catch (e) { addSystem('编辑 ' + name + ' 失败: ' + ((e && e.message) || e)); }
+}
+$('edit-soul').onclick = () => editDoc('SOUL.md');
+$('edit-agents').onclick = () => editDoc('AGENTS.md');
+$('docs-refresh').onclick = () => refreshDocStatus();
+refreshDocStatus();
 
 /* ---------- sound ---------- */
 let actx = null;
@@ -1094,11 +1197,45 @@ const setBusyUI = (on) => {
   b.classList.toggle('stop', on);
   $('btn-demo').disabled = on;
 };
-function currentProvider() {
+async function readWorkspaceDoc(name) {
+  try {
+    const items = await workspace.list('', currentId);
+    const f = items.find(x => x.kind === 'file' && x.name.toLowerCase() === name.toLowerCase());
+    if (!f) return null;
+    const r = await workspace.read(f.path, currentId);
+    return { path: f.path, text: (r.text || '').slice(0, 12000) };
+  } catch (e) { return null; }
+}
+function creationPrompt() {
+  return [
+    '## 创造模式',
+    '你的首要任务是帮助用户创造可安装的插件或网页应用。',
+    '- 插件是一个 zip：根目录包含 plugin.json 与 index.html。',
+    '- plugin.json 字段：id, name, version, description, entry("index.html"), permissions。',
+    '- permissions 只能取 storage, fs:read, fs:write, clipboard, notify, agent。',
+    '- index.html 必须自包含（不引用外部脚本/样式），运行在无同源权限的 sandbox iframe 中。',
+    '- 插件可用 window.Harness：storage.get/set/remove, fs.list/read/write, clipboard.write, notify, prompt, close。',
+    '- 用 plugin.package 工具把 name/html 打包成 <id>.zip 写入工作区，然后提示用户在 设置 → 插件 → 导入 .zip 安装。',
+    '- 也可以直接在工作区创建网页文件，并用编辑器预览。'
+  ].join('\n');
+}
+async function buildSystemPrompt() {
+  const parts = [DEFAULT_SYSTEM];
+  const custom = String($('m-prompt').value || '').trim();
+  if (custom) parts.push('## 用户自定义提示词\n' + custom.slice(0, 12000));
+  if (settings.creation) parts.push(creationPrompt());
+  const soul = await readWorkspaceDoc('SOUL.md');
+  if (soul && soul.text.trim()) parts.push('## SOUL.md\n' + soul.text.trim());
+  const agents = await readWorkspaceDoc('AGENTS.md');
+  if (agents && agents.text.trim()) parts.push('## AGENTS.md\n' + agents.text.trim());
+  return parts.join('\n\n');
+}
+async function currentProvider() {
   return new OpenAIProvider({
     baseUrl: $('m-base').value.trim(),
     apiKey: $('m-key').value.trim(),
     model: $('m-model').value.trim() || 'gpt-4o-mini',
+    system: await buildSystemPrompt(),
     reasoningEffort: $('m-effort').checked ? 'medium' : ''
   });
 }
@@ -1133,7 +1270,7 @@ async function startRun(task, opts = {}) {
   let live = null;
   try {
     const h = new Harness({
-      model: opts.model || currentProvider(),
+      model: opts.model || await currentProvider(),
       history: s.messages || [],
       signal: abortCtrl.signal,
       approve: opts.skipApproval ? null : defaultApprove(),
@@ -1312,10 +1449,33 @@ function show(el) {
 function openSettings() { show($('drawer')); renderUsage(); }
 function openFiles() { show($('files')); renderScopeOptions(); renderFiles(); }
 function openEditor() {
+  if (!plugins.isCapabilityEnabled('editor')) {
+    addSystem('代码编辑器（官方插件）已停用。可在 设置 → 插件 中重新启用。');
+    return;
+  }
   show($('editor')); renderScopeOptions(); renderEditorTree();
   if (cmEditor) setTimeout(() => { try { cmEditor.refresh(); } catch (e) {} }, 40);
 }
-function openLab() { show($('lab')); }
+function openLab(rt) {
+  if (rt) {
+    if (!plugins.isCapabilityEnabled('wasm.' + rt)) {
+      addSystem('运行器（官方插件）已停用：' + rt + '。可在 设置 → 插件 中重新启用。');
+      return;
+    }
+    labRuntime = rt;
+    for (const t of $('lab-tabs').querySelectorAll('.tab')) t.classList.toggle('active', t.dataset.rt === rt);
+    $('lab-code').value = LAB_SAMPLE[rt];
+  }
+  show($('lab'));
+}
+function openTerm() {
+  if (!plugins.isCapabilityEnabled('sandbox')) {
+    addSystem('Linux 沙箱（官方插件）已停用。可在 设置 → 插件 中重新启用。');
+    return;
+  }
+  $('term').classList.add('open');
+  $('term-cmd').focus();
+}
 function openConv() {
   $('sidebar').classList.toggle('open');
   overlay.classList.toggle('show', $('sidebar').classList.contains('open'));
@@ -1329,9 +1489,10 @@ $('btn-files').onclick = openFiles;
 $('files-close').onclick = closeAll;
 $('btn-editor').onclick = openEditor;
 $('editor-close').onclick = closeAll;
-$('btn-lab').onclick = openLab;
+$('btn-lab').onclick = () => openLab();
 $('lab-close').onclick = closeAll;
-$('btn-open-lab').onclick = openLab;
+$('btn-open-lab').onclick = () => openLab();
+$('btn-term').onclick = openTerm;
 overlay.onclick = closeAll;
 $('btn-new-conv').onclick = async () => { await newSession(); closeAll(); input.focus(); };
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
@@ -1350,7 +1511,7 @@ $('bottom-nav').addEventListener('click', (e) => {
     renderConvList();
   } else if (nav === 'files') openFiles();
   else if (nav === 'editor') openEditor();
-  else if (nav === 'term') { $('term').classList.add('open'); $('term-cmd').focus(); }
+  else if (nav === 'term') openTerm();
   else if (nav === 'settings') openSettings();
 });
 
@@ -1361,6 +1522,7 @@ $('set-tabs').addEventListener('click', (e) => {
   for (const t of $('set-tabs').querySelectorAll('.tab')) t.classList.toggle('active', t === b);
   for (const p of $('drawer').querySelectorAll('.panel')) p.classList.toggle('active', p.dataset.panel === b.dataset.panel);
   if (b.dataset.panel === 'usage') renderUsage();
+  if (b.dataset.panel === 'prompt') refreshDocStatus();
 });
 
 /* ---------- share ---------- */
@@ -1728,6 +1890,7 @@ async function renderEditorTree() {
   } catch (e) { box.innerHTML = '<span class="muted">读取失败</span>'; }
 }
 async function openInEditor(name) {
+  if (!plugins.isCapabilityEnabled('editor')) return;
   try {
     const r = await workspace.read(name, viewScope);
     editorFile = name;
@@ -1831,6 +1994,10 @@ $('lab-code').value = LAB_SAMPLE[labRuntime];
 $('lab-sample').onclick = () => { $('lab-code').value = LAB_SAMPLE[labRuntime]; };
 $('lab-clear').onclick = () => { $('lab-out').textContent = ''; };
 $('lab-run').onclick = async () => {
+  if (!plugins.isCapabilityEnabled('wasm.' + labRuntime)) {
+    $('lab-out').textContent = '该运行器（官方插件）已停用。可在 设置 → 插件 中启用。';
+    return;
+  }
   const btn = $('lab-run');
   btn.disabled = true;
   $('lab-out').textContent = '运行中…';
@@ -1845,11 +2012,13 @@ $('lab-run').onclick = async () => {
 
 /* ---------- sandbox /data ---------- */
 $('vm-list').onclick = async () => {
+  if (!plugins.isCapabilityEnabled('sandbox')) { addSystem('Linux 沙箱（官方插件）已停用。'); return; }
   const p = $('vm-data'); p.style.display = 'block'; p.textContent = '启动沙箱中…';
   try { const r = await sandbox.list(); p.textContent = r.output || '(空)'; }
   catch (e) { p.textContent = '失败: ' + (e.message || e); }
 };
 $('vm-pull-btn').onclick = async () => {
+  if (!plugins.isCapabilityEnabled('sandbox')) { addSystem('Linux 沙箱（官方插件）已停用。'); return; }
   const name = $('vm-pull-name').value.trim();
   if (!name) { addSystem('先填写要拉取的文件名。'); return; }
   try {
@@ -1961,25 +2130,33 @@ let pluginRuntime = null;
 let pluginRunTimer = null;
 let pluginRunning = null;
 
+function openOfficial(p) {
+  if (p.capability === 'editor') openEditor();
+  else if (p.capability === 'sandbox') openTerm();
+  else if (String(p.capability).startsWith('wasm.')) openLab(p.capability.slice(5));
+}
 function renderPlugins() {
   const box = $('plugin-list');
-  const list = plugins.listPlugins();
+  const list = [...plugins.listOfficial(), ...plugins.listPlugins()];
   box.innerHTML = '';
-  if (!list.length) {
-    box.innerHTML = '<div class="muted">还没有安装插件。导入一个包含 plugin.json 与 index.html 的 zip，或先安装示例。</div>';
-    return;
-  }
   for (const p of list) {
     const d = document.createElement('div');
     d.className = 'plugin-item';
     const row1 = document.createElement('div'); row1.className = 'row1';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = p.name;
+    if (p.official) {
+      const badge = document.createElement('span'); badge.className = 'perm official'; badge.textContent = '官方';
+      row1.appendChild(badge);
+    }
     const ver = document.createElement('span'); ver.className = 'ver'; ver.textContent = 'v' + (p.version || '0.1.0');
-    const st = document.createElement('span'); st.className = 'muted ' + (p.enabled ? 'on' : ''); st.textContent = p.enabled ? '已启用' : '未启用';
+    const st = document.createElement('span'); st.className = 'muted ' + (p.enabled ? 'on' : ''); st.textContent = p.enabled ? '已启用' : '已停用';
     row1.append(nm, ver, st);
     const desc = document.createElement('div'); desc.className = 'desc'; desc.textContent = p.description || '无说明';
     const perms = document.createElement('div'); perms.className = 'perms';
-    if (!(p.permissions || []).length) {
+    if (p.official) {
+      const s = document.createElement('span'); s.className = 'perm'; s.textContent = '内置能力';
+      perms.appendChild(s);
+    } else if (!(p.permissions || []).length) {
       perms.innerHTML = '<span class="perm">无额外权限</span>';
     } else {
       for (const perm of p.permissions) {
@@ -1987,7 +2164,31 @@ function renderPlugins() {
       }
     }
     const row2 = document.createElement('div'); row2.className = 'row2';
-    if (p.enabled) {
+    if (p.official) {
+      if (p.enabled) {
+        const open = document.createElement('button'); open.textContent = '打开'; open.onclick = () => openOfficial(p);
+        const off = document.createElement('button'); off.textContent = '停用';
+        off.onclick = async () => {
+          await plugins.setOfficialEnabled(p.id, false);
+          applyCapabilityGates();
+          if (p.capability === 'sandbox') $('term').classList.remove('open');
+          if (p.capability === 'editor') $('editor').classList.remove('open');
+          if (String(p.capability).startsWith('wasm.')) $('lab').classList.remove('open');
+          renderPlugins();
+          addSystem('官方插件 ' + p.name + ' 已停用，对应能力与工具已移除。');
+        };
+        row2.append(open, off);
+      } else {
+        const on = document.createElement('button'); on.className = 'primary'; on.textContent = '启用';
+        on.onclick = async () => {
+          await plugins.setOfficialEnabled(p.id, true);
+          applyCapabilityGates();
+          renderPlugins();
+          addSystem('官方插件 ' + p.name + ' 已启用。');
+        };
+        row2.append(on);
+      }
+    } else if (p.enabled) {
       const open = document.createElement('button'); open.textContent = '打开'; open.onclick = () => runPlugin(p, false);
       const off = document.createElement('button'); off.textContent = '停用';
       off.onclick = async () => { await plugins.setEnabled(p.id, false); renderPlugins(); addSystem('插件 ' + p.name + ' 已停用。'); };
@@ -2000,15 +2201,17 @@ function renderPlugins() {
       on.onclick = async () => { await plugins.setEnabled(p.id, true); renderPlugins(); addSystem('插件 ' + p.name + ' 已启用。'); };
       row2.append(trial, on);
     }
-    const del = document.createElement('button'); del.textContent = '删除';
-    del.onclick = async () => {
-      if (!confirm('删除插件 ' + p.name + '？其插件存储也会清除。')) return;
-      if (pluginRunning && pluginRunning.id === p.id) stopPlugin();
-      await plugins.deletePlugin(p.id);
-      renderPlugins();
-      addSystem('已删除插件 ' + p.name + '。');
-    };
-    row2.appendChild(del);
+    if (!p.official) {
+      const del = document.createElement('button'); del.textContent = '删除';
+      del.onclick = async () => {
+        if (!confirm('删除插件 ' + p.name + '？其插件存储也会清除。')) return;
+        if (pluginRunning && pluginRunning.id === p.id) stopPlugin();
+        await plugins.deletePlugin(p.id);
+        renderPlugins();
+        addSystem('已删除插件 ' + p.name + '。');
+      };
+      row2.appendChild(del);
+    }
     d.append(row1, desc, perms, row2);
     box.appendChild(d);
   }

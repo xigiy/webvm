@@ -3,7 +3,7 @@
 // This adapter speaks OpenAI-compatible Chat Completions with function calling.
 // If your provider blocks browser CORS, route it through a proxy first.
 
-const DEFAULT_SYSTEM = [
+export const DEFAULT_SYSTEM = [
   'You are a capable coding agent running in a browser with a Linux sandbox and a persistent workspace.',
   'Use the provided tools to inspect and modify files, run commands, search the web when needed.',
   'Prefer doing work with tools instead of guessing. Keep final replies short; use markdown when helpful.'

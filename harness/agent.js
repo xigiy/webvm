@@ -1,6 +1,6 @@
 // Minimal Agent Harness draft.
 // Two-tier execution: cache/workspace tools run directly; sandbox tools lazily boot the VM.
-import { vm } from './vm-main.js?v=18';
+import { vm } from './vm-main.js?v=19';
 
 // --- Tier 0: browser workspace (OPFS) ---------------------------------------
 // Every conversation owns an isolated directory: agent-workspace/<sessionId>/

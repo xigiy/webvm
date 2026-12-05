@@ -1,37 +1,74 @@
-// Lightweight in-browser runtimes loaded on demand from a CDN.
-// They work without the Linux sandbox (and without cross-origin isolation).
+// Lightweight in-browser runtimes. All assets are vendored under harness/vendor
+// (downloaded to the repo, no CDN at runtime). CDN URLs are kept only as a
+// fallback for hosts that do not copy the vendor directory.
 // Everything is lazy: nothing is downloaded until the first run.
 
-const CDN = {
-  sqljs: 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js',
-  sqljsWasm: 'https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/',
-  fengari: 'https://cdn.jsdelivr.net/npm/fengari-web@0.1.4/dist/fengari-web.js',
-  pyodide: 'https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js',
-  pyodideIndex: 'https://cdn.jsdelivr.net/pyodide/v0.26.2/full/'
+const LOCAL = new URL('./vendor/', import.meta.url).href;
+const CDN_ROOT = 'https://cdn.jsdelivr.net/';
+
+const LOCAL_FILES = {
+  sqljs: LOCAL + 'sqljs/sql-wasm.js',
+  fengari: LOCAL + 'fengari/fengari-web.js',
+  pyodide: LOCAL + 'pyodide/pyodide.js'
+};
+const CDN_FILES = {
+  sqljs: CDN_ROOT + 'npm/sql.js@1.10.3/dist/sql-wasm.js',
+  fengari: CDN_ROOT + 'npm/fengari-web@0.1.4/dist/fengari-web.js',
+  pyodide: CDN_ROOT + 'pyodide/v0.26.2/full/pyodide.js'
+};
+const LOCAL_DIRS = {
+  sqljs: LOCAL + 'sqljs/',
+  pyodide: LOCAL + 'pyodide/'
+};
+const CDN_DIRS = {
+  sqljs: CDN_ROOT + 'npm/sql.js@1.10.3/dist/',
+  pyodide: CDN_ROOT + 'pyodide/v0.26.2/full/'
 };
 
+// Which origin actually worked, so locateFile/indexURL use the same one.
+const useLocal = { sqljs: true, fengari: true, pyodide: true };
+
 const loaded = new Map();
-function loadScript(src) {
-  if (loaded.has(src)) return loaded.get(src);
-  const p = new Promise((resolve, reject) => {
+function injectScript(src) {
+  return new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = src;
     s.async = true;
     s.onload = () => resolve();
-    s.onerror = () => { loaded.delete(src); reject(new Error('脚本加载失败（可能是网络或 CDN 被拦截）：' + src)); };
+    s.onerror = () => { s.remove(); reject(new Error('脚本加载失败：' + src)); };
     document.head.appendChild(s);
   });
-  loaded.set(src, p);
+}
+async function loadScript(key, check) {
+  if (loaded.has(key)) return loaded.get(key);
+  const p = (async () => {
+    const urls = useLocal[key] ? [LOCAL_FILES[key], CDN_FILES[key]] : [CDN_FILES[key]];
+    let last = null;
+    for (let i = 0; i < urls.length; i++) {
+      try {
+        await injectScript(urls[i]);
+        useLocal[key] = urls[i].startsWith(LOCAL);
+        if (check && !check()) throw new Error('脚本已加载但未暴露预期接口');
+        return;
+      } catch (e) {
+        last = e;
+        // Local asset failed (e.g. vendor not deployed): fall through to CDN.
+      }
+    }
+    throw last || new Error('脚本加载失败：' + key);
+  })().catch((e) => { loaded.delete(key); throw e; });
+  loaded.set(key, p);
   return p;
 }
+const dirFor = (key) => (useLocal[key] ? LOCAL_DIRS[key] : CDN_DIRS[key]);
 
 let sqlPromise = null;
 async function getSql() {
   if (!sqlPromise) {
     sqlPromise = (async () => {
-      await loadScript(CDN.sqljs);
+      await loadScript('sqljs', () => !!window.initSqlJs);
       if (!window.initSqlJs) throw new Error('sql.js 未正确加载');
-      return window.initSqlJs({ locateFile: (f) => CDN.sqljsWasm + f });
+      return window.initSqlJs({ locateFile: (f) => dirFor('sqljs') + f });
     })().catch((e) => { sqlPromise = null; throw e; });
   }
   return sqlPromise;
@@ -41,10 +78,10 @@ let pyPromise = null;
 async function getPyodide(onStatus) {
   if (!pyPromise) {
     pyPromise = (async () => {
-      if (onStatus) onStatus('下载 Pyodide（约 10MB，仅首次）…');
-      await loadScript(CDN.pyodide);
+      if (onStatus) onStatus('加载 Pyodide（本地，仅首次）…');
+      await loadScript('pyodide', () => !!window.loadPyodide);
       if (!window.loadPyodide) throw new Error('Pyodide 未正确加载');
-      return window.loadPyodide({ indexURL: CDN.pyodideIndex });
+      return window.loadPyodide({ indexURL: dirFor('pyodide') });
     })().catch((e) => { pyPromise = null; throw e; });
   }
   return pyPromise;
@@ -74,7 +111,7 @@ export const wasm = {
 
   async lua(code, onStatus) {
     if (onStatus) onStatus('加载 Lua (Fengari)…');
-    await loadScript(CDN.fengari);
+    await loadScript('fengari', () => !!(window.fengari && window.fengari.lua));
     const F = window.fengari;
     if (!F || !F.lua) throw new Error('Fengari 未正确加载');
     let out = '';

@@ -3,13 +3,69 @@
 // It always runs inside a sandboxed iframe (allow-scripts, no same-origin),
 // so it cannot read localStorage, OPFS or API keys directly. All privileged
 // operations go through a small postMessage RPC with declared permissions.
-import { unzip } from './skills.js?v=18';
-import { workspace } from './agent.js?v=18';
+import { unzip } from './skills.js?v=19';
+import { workspace } from './agent.js?v=19';
 
 const LS_KEY = 'agent-plugins';
 const DIR = 'agent-plugins';
 
 export const PERMISSIONS = ['storage', 'fs:read', 'fs:write', 'clipboard', 'notify', 'agent'];
+
+/* ---------- official plugins ----------
+ * These wrap the capabilities that used to be hard-wired (and CDN loaded).
+ * They are always present, marked 官方, enabled by default, and switching one
+ * off really removes its tools / entrypoint instead of only hiding a badge. */
+export const OFFICIAL_PLUGINS = [
+  {
+    id: 'official-editor', name: '代码编辑器', version: '6.0', official: true,
+    capability: 'editor', enabled: true, permissions: [], deletable: false,
+    description: 'CodeMirror 6 本地编辑器，支持语法高亮、搜索、括号匹配与手机输入。'
+  },
+  {
+    id: 'official-sqlite', name: 'SQLite 运行器', version: '1.10.3', official: true,
+    capability: 'wasm.sqlite', enabled: true, permissions: [], deletable: false,
+    description: 'sql.js（WebAssembly）在浏览器内执行 SQL，无需 Linux 沙箱。'
+  },
+  {
+    id: 'official-lua', name: 'Lua 运行器', version: '0.1.4', official: true,
+    capability: 'wasm.lua', enabled: true, permissions: [], deletable: false,
+    description: 'Fengari（WebAssembly）在浏览器内执行 Lua 5.3。'
+  },
+  {
+    id: 'official-python', name: 'Python 运行器', version: '0.26.2', official: true,
+    capability: 'wasm.python', enabled: true, permissions: [], deletable: false,
+    description: 'Pyodide（本地约 14MB）在浏览器内执行 Python。'
+  },
+  {
+    id: 'official-linux', name: 'Linux 沙箱', version: '1.5.1', official: true,
+    capability: 'sandbox', enabled: true, permissions: [], deletable: false,
+    description: 'CheerpX Linux 虚拟机：终端与 sandbox.* 工具。关闭后将完全不可用。'
+  }
+];
+const OFF_KEY = 'agent-official-off';
+const readOff = () => {
+  try {
+    const a = JSON.parse(localStorage.getItem(OFF_KEY) || '[]');
+    return new Set(Array.isArray(a) ? a : []);
+  } catch (e) { return new Set(); }
+};
+const writeOff = (set) => localStorage.setItem(OFF_KEY, JSON.stringify([...set]));
+
+export function listOfficial() {
+  const off = readOff();
+  return OFFICIAL_PLUGINS.map(p => ({ ...p, enabled: !off.has(p.capability) }));
+}
+export function setOfficialEnabled(id, enabled) {
+  const p = OFFICIAL_PLUGINS.find(x => x.id === id);
+  if (!p) return null;
+  const off = readOff();
+  if (enabled) off.delete(p.capability); else off.add(p.capability);
+  writeOff(off);
+  return { ...p, enabled: !!enabled };
+}
+export function isCapabilityEnabled(cap) {
+  return !readOff().has(cap);
+}
 
 export function listPlugins() {
   try {
@@ -237,6 +293,103 @@ const SAMPLE_HTML = `<!doctype html>
 </script>
 </body>
 </html>`;
+
+/* ---------- plugin packaging (creation mode) ---------- */
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    let c = (crc ^ bytes[i]) & 0xff;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    crc = (crc >>> 8) ^ c;
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+// Minimal ZIP writer (stored entries). Enough for plugin.json + index.html.
+function zipStore(files) {
+  const enc = new TextEncoder();
+  const now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | Math.floor(now.getSeconds() / 2);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  const locals = [];
+  const centrals = [];
+  let offset = 0;
+  for (const [name, content] of Object.entries(files)) {
+    const nameBytes = enc.encode(name);
+    const data = typeof content === 'string' ? enc.encode(content) : content;
+    const crc = crc32(data);
+    const local = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint16(10, dosTime, true);
+    lv.setUint16(12, dosDate, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    local.set(nameBytes, 30);
+    locals.push(local, data);
+
+    const cd = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(cd.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, dosTime, true);
+    cv.setUint16(14, dosDate, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    cd.set(nameBytes, 46);
+    centrals.push(cd);
+    offset += local.length + data.length;
+  }
+  const cdSize = centrals.reduce((a, b) => a + b.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, centrals.length, true);
+  ev.setUint16(10, centrals.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+  return new Blob([...locals, ...centrals, eocd], { type: 'application/zip' });
+}
+
+// Write an installable plugin zip into the current workspace.
+export async function packagePlugin({ name, description, version, permissions, html, filename } = {}) {
+  const title = String(name || '未命名插件').slice(0, 40);
+  let id = safeId(name || 'plugin');
+  if (id === 'plugin' && !/[a-z0-9]/i.test(String(name || ''))) {
+    // Non-ASCII name: derive a stable, readable-ish id from the code points.
+    let h = 0;
+    for (const ch of String(name)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    id = 'plugin-' + h.toString(36);
+  }
+  const manifest = {
+    id,
+    name: title,
+    version: String(version || '0.1.0').slice(0, 20),
+    description: String(description || '').slice(0, 200),
+    entry: 'index.html',
+    permissions: Array.isArray(permissions) ? permissions.filter(p => PERMISSIONS.includes(p)) : [],
+    trialSeconds: 30
+  };
+  const blob = zipStore({
+    'plugin.json': JSON.stringify(manifest, null, 2),
+    'index.html': String(html || '')
+  });
+  const out = String(filename || (id + '.zip')).replace(/^\/+/, '');
+  const r = await workspace.writeBlob(out, blob);
+  return { file: r.name, bytes: blob.size, manifest };
+}
 
 export async function createRuntime(plugin, iframe, opts) {
   const trial = !!opts.trial;
