@@ -361,7 +361,7 @@ export const tools = {
 
 // --- Loop -------------------------------------------------------------------
 export class Harness {
-  constructor({ model, maxSteps = 8, onEvent = () => {}, history = [], approve = null, signal = null, onStep = null, scope = null }) {
+  constructor({ model, maxSteps = 8, onEvent = () => {}, history = [], approve = null, signal = null, onStep = null, scope = null, registry = tools }) {
     this.model = model;
     this.scope = scope;
     this.maxSteps = maxSteps;
@@ -370,6 +370,7 @@ export class Harness {
     this.approve = approve;
     this.signal = signal;
     this.onStep = onStep;
+    this.registry = registry;
   }
 
   _aborted() {
@@ -385,7 +386,7 @@ export class Harness {
       this.onEvent({ type: 'step', n: i + 1 });
       if (this.onStep) await this.onStep(i + 1, messages);
       this._aborted();
-      const action = await this.model.next(messages, tools, this.signal, (kind, text) => {
+      const action = await this.model.next(messages, this.registry, this.signal, (kind, text) => {
         this.onEvent({ type: kind === 'thinking' ? 'thinking-delta' : 'assistant-delta', content: text });
       });
       stats.steps++;
@@ -401,7 +402,7 @@ export class Harness {
         stats.ms = Math.round(performance.now() - t0);
         return { done: true, result: action.content, messages, stats };
       }
-      const tool = tools[action.tool];
+      const tool = this.registry[action.tool];
       if (!tool) {
         messages.push({ role: 'tool', name: action.tool, content: 'unknown tool' });
         continue;

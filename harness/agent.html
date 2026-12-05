@@ -78,6 +78,17 @@
   .composer-menu button { display: block; width: 100%; height: auto; text-align: left; border: 0; background: transparent; color: var(--text); padding: 8px 11px; border-radius: 7px; font-size: 13px; }
   .composer-menu button:hover { background: #1c2634; }
   .composer-menu .sep { height: 1px; background: var(--line); margin: 4px 6px; }
+  .detail-card { display: flex; align-items: center; gap: 8px; max-width: 880px; margin: 0 auto 8px; padding: 5px 9px; font-size: 11.5px; color: var(--muted); background: #0d131c; border: 1px solid var(--line); border-radius: 9px; }
+  .detail-card[hidden] { display: none; }
+  .detail-card .dc-time { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .detail-card .dc-meta { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .detail-card .dc-balance { color: var(--amber); font-variant-numeric: tabular-nums; }
+  .detail-card .dc-close { border: 0; background: transparent; color: var(--muted); padding: 0 2px; font-size: 14px; line-height: 1; height: auto; }
+  .group-row { display: grid; grid-template-columns: 92px 1fr 28px; gap: 6px; margin-bottom: 6px; }
+  .group-row input { padding: 6px 8px; font-size: 12px; }
+  .group-row button { padding: 0 6px; font-size: 12px; border-radius: 6px; }
+  .msg.group .avatar { background: #221a30; color: #d7c4ff; font-size: 9px; }
+  .bubble .speaker { font-size: 11px; color: #c9b6ff; margin-bottom: 3px; font-weight: 600; }
 
   /* ---------- drawers ---------- */
   .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 44; }
@@ -296,6 +307,10 @@
       <button id="sidebar-close" class="icon mobile-only">×</button>
     </div>
     <button id="btn-new-conv" class="primary block">+ 新对话</button>
+    <div class="side-actions" style="margin-top:0">
+      <button id="btn-partner">伙伴模式</button>
+      <button id="btn-group-chat">群聊</button>
+    </div>
     <div class="side-scroll"><div id="conv-list"></div></div>
     <div class="side-actions">
       <button id="btn-share-link">分享链接</button>
@@ -324,6 +339,12 @@
     </div>
     <div class="chat"><div class="wrap" id="transcript"></div></div>
     <div class="composer">
+      <div class="detail-card" id="detail-card" hidden>
+        <span class="dc-time" id="dc-time">0.0s</span>
+        <span class="dc-meta" id="dc-meta">等待开始</span>
+        <span class="dc-balance" id="dc-balance"></span>
+        <button id="dc-close" class="dc-close" title="关闭">×</button>
+      </div>
       <div class="composer-menu" id="composer-menu"></div>
       <div class="wrap">
         <button id="btn-more" class="icon" title="更多功能">＋</button>
@@ -412,6 +433,7 @@
   <div class="tabs" id="set-tabs">
     <button class="tab active" data-panel="model">模型</button>
     <button class="tab" data-panel="prompt">提示</button>
+    <button class="tab" data-panel="partner">伙伴</button>
     <button class="tab" data-panel="env">环境</button>
     <button class="tab" data-panel="tools">工具</button>
     <button class="tab" data-panel="ext">扩展</button>
@@ -446,6 +468,15 @@
     <div class="doc-row"><span id="soul-status" class="muted">SOUL.md：未找到</span><button id="edit-soul">编辑 SOUL.md</button></div>
     <div class="doc-row"><span id="agents-status" class="muted">AGENTS.md：未找到</span><button id="edit-agents">编辑 AGENTS.md</button></div>
     <div class="btn-row"><button id="docs-refresh">刷新状态</button></div>
+  </div>
+
+  <div class="panel" data-panel="partner">
+    <h3>伙伴提示词</h3>
+    <div class="muted">伙伴模式是一个长期存在的单一对话，作为助理持续积累上下文，适合日常问答与轻量任务。这里的内容会替代默认的伙伴系统提示词。</div>
+    <textarea id="m-partner-prompt" rows="8" placeholder="例如：你是我的长期助理，语气自然，先理解需求再动手；回答尽量简短，必要时主动追问。"></textarea>
+    <h3>基础工具</h3>
+    <div class="muted">伙伴可使用工作区文件工具（读写、列表、新建文件夹）与联网搜索/抓取；默认不启用沙箱与运行器工具。</div>
+    <div class="btn-row"><button id="btn-open-partner">打开伙伴模式</button></div>
   </div>
 
   <div class="panel" data-panel="env">
@@ -538,6 +569,12 @@
     <label class="check"><input id="m-sound" type="checkbox"> 提示音效（发送 / 完成 / 错误）</label>
     <label class="check"><input id="m-cross" type="checkbox"> 允许跨对话访问工作区</label>
     <div class="muted">关闭后，在文件/编辑器里切换到其他对话的工作区时会再次询问授权。Agent 工具始终只能访问当前对话的工作区。</div>
+    <h3>调用详情卡片</h3>
+    <label class="check"><input id="m-details" type="checkbox"> 发送后在输入框上方显示详情卡片</label>
+    <label>账户余额（留空则不显示）</label>
+    <input id="m-balance" type="number" step="0.01" placeholder="例如 100">
+    <label>货币符号</label>
+    <input id="m-currency" placeholder="¥">
   </div>
 </aside>
 
@@ -556,6 +593,25 @@
     <button id="plugin-run-close" class="icon">关闭</button>
   </div>
   <iframe id="plugin-frame" class="plugin-frame" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe>
+</aside>
+
+<aside class="drawer" id="group-chat">
+  <h2>群聊 <button id="group-close" class="icon">关闭</button></h2>
+  <div class="muted">配置多个角色，依次就同一话题发言。每轮各角色都会看到之前的发言。</div>
+  <label>话题 / 提示</label>
+  <textarea id="group-topic" rows="3" placeholder="例如：讨论如何为一个博客设计信息架构"></textarea>
+  <label>轮数</label>
+  <select id="group-rounds">
+    <option value="1">1 轮</option>
+    <option value="2" selected>2 轮</option>
+    <option value="3">3 轮</option>
+  </select>
+  <h3>参与者</h3>
+  <div id="group-participants"></div>
+  <div class="btn-row">
+    <button id="group-add" class="icon">+ 添加角色</button>
+    <button id="group-start" class="primary">开始群聊</button>
+  </div>
 </aside>
 
 <div class="ctx-menu" id="ctx-menu"></div>
@@ -602,6 +658,34 @@ const pluginPackageTool = {
   },
   run: (a) => plugins.packagePlugin({ ...a, sid: a.__scope })
 };
+const subagentTool = {
+  requiresSandbox: false,
+  description: 'Spawn a focused sub-agent (with basic workspace file tools) to complete a subtask, returning its final answer. Use several calls to parallelize or divide work.',
+  parameters: {
+    type: 'object',
+    properties: {
+      role: { type: 'string', description: 'role/persona instructions for the sub-agent (optional)' },
+      task: { type: 'string', description: 'the concrete subtask to complete' }
+    },
+    required: ['task']
+  },
+  run: async (a, signal) => {
+    const base = $('m-base').value.trim();
+    const key = $('m-key').value.trim();
+    if (!base || !key) return { error: '未配置模型接口' };
+    const reg = {};
+    for (const k of ['fs.read', 'fs.write', 'fs.list', 'fs.mkdir']) if (tools[k]) reg[k] = tools[k];
+    const model = new OpenAIProvider({
+      baseUrl: base, apiKey: key, model: $('m-model').value.trim() || 'gpt-4o-mini',
+      system: (a.role ? String(a.role) + '\n\n' : '') + '你是一个专注的子代理。完成分配给你的子任务，最后用简短结论汇报。',
+      stream: false
+    });
+    const h = new Harness({ model, registry: reg, scope: a.__scope, signal, maxSteps: 5 });
+    const r = await h.run(String(a.task || ''));
+    addUsage(r.stats, a.__scope);
+    return { result: r.result, steps: r.stats && r.stats.steps };
+  }
+};
 function applyCapabilityGates() {
   for (const [name, def] of Object.entries(ALL_TOOLS)) {
     const cap = TOOL_CAPABILITY[name];
@@ -610,6 +694,10 @@ function applyCapabilityGates() {
   }
   if (settings.creation) tools['plugin.package'] = pluginPackageTool;
   else delete tools['plugin.package'];
+  if (plugins.isCapabilityEnabled('orchestrate')) tools['subagent.run'] = subagentTool;
+  else delete tools['subagent.run'];
+  const bp = $('btn-partner'); if (bp) bp.disabled = !plugins.isCapabilityEnabled('mode.partner');
+  const bg = $('btn-group-chat'); if (bg) bg.disabled = !plugins.isCapabilityEnabled('orchestrate');
   try { renderToolList(); } catch (e) { /* UI not ready yet */ }
   if (input) input.placeholder = settings.creation
     ? '描述要创建的插件或网页，例如：做一个番茄钟插件，支持开始/暂停'
@@ -634,7 +722,11 @@ const restoreSettings = () => {
   $('m-effort').checked = !!settings.effort;
   $('m-create').checked = !!settings.creation;
   $('m-prompt').value = settings.prompt || '';
+  $('m-partner-prompt').value = settings.partnerPrompt || '';
   $('m-approval').checked = !!settings.approval;
+  $('m-details').checked = settings.details !== false;
+  $('m-balance').value = settings.balance === undefined || settings.balance === null ? '' : settings.balance;
+  $('m-currency').value = settings.currency || '¥';
   $('m-web-provider').value = settings.webProvider || 'jina';
   $('m-web-key').value = settings.webKey || '';
   $('m-image').value = getImage();
@@ -650,7 +742,11 @@ const saveSettings = () => {
     ...settings,
     base: $('m-base').value, key: $('m-key').value, model: $('m-model').value,
     effort: $('m-effort').checked, creation: $('m-create').checked, prompt: $('m-prompt').value,
+    partnerPrompt: $('m-partner-prompt').value,
     approval: $('m-approval').checked,
+    details: $('m-details').checked,
+    balance: $('m-balance').value === '' ? null : Number($('m-balance').value),
+    currency: $('m-currency').value || '¥',
     webProvider: $('m-web-provider').value, webKey: $('m-web-key').value,
     sound: $('m-sound').checked, crossWs: $('m-cross').checked,
     priceIn: Number($('m-price-in').value) || 0, priceOut: Number($('m-price-out').value) || 0
@@ -659,11 +755,11 @@ const saveSettings = () => {
   webConfig.provider = settings.webProvider;
   webConfig.key = settings.webKey;
 };
-for (const id of ['m-base', 'm-key', 'm-model', 'm-web-provider', 'm-web-key', 'm-price-in', 'm-price-out', 'm-prompt']) {
+for (const id of ['m-base', 'm-key', 'm-model', 'm-web-provider', 'm-web-key', 'm-price-in', 'm-price-out', 'm-prompt', 'm-partner-prompt', 'm-balance', 'm-currency']) {
   $(id).addEventListener('input', saveSettings);
   $(id).addEventListener('change', saveSettings);
 }
-for (const id of ['m-effort', 'm-approval', 'm-sound', 'm-cross', 'm-create']) {
+for (const id of ['m-effort', 'm-approval', 'm-sound', 'm-cross', 'm-create', 'm-details']) {
   $(id).addEventListener('change', () => { saveSettings(); applyCapabilityGates(); });
 }
 restoreSettings();
@@ -736,13 +832,18 @@ let usage = { prompt: 0, completion: 0, total: 0, runs: 0 };
 try { usage = { ...usage, ...JSON.parse(localStorage.getItem(USAGE_KEY) || '{}') }; } catch (e) {}
 let viewScope = currentId;
 
-const newSessionObj = () => ({
+const newSessionObj = (kind) => ({
   id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
-  title: '新对话', entries: [], messages: [],
+  title: kind === 'partner' ? '伙伴' : kind === 'group' ? '群聊' : '新对话',
+  kind: kind || 'chat',
+  entries: [], messages: [],
   usage: { prompt: 0, completion: 0, total: 0, runs: 0 }
 });
 const saveSessions = () => {
-  for (const s of sessions) if (s.entries.length > 80) s.entries = s.entries.slice(-80);
+  for (const s of sessions) {
+    const cap = s.kind === 'partner' ? 400 : 80;
+    if (s.entries.length > cap) s.entries = s.entries.slice(-cap);
+  }
   localStorage.setItem(SESS_KEY, JSON.stringify(sessions.slice(0, 20)));
   localStorage.setItem('agent-current', currentId);
 };
@@ -778,6 +879,154 @@ async function switchSession(id) {
   renderConvList(); rebuild(); renderUsage();
   updateBusyUI();
   closeAll();
+}
+
+/* ---------- partner mode (long-lived assistant) ---------- */
+const PARTNER_DEFAULT_PROMPT = [
+  '你是用户的长期个人助理（伙伴模式），而不是通用编码 agent。',
+  '你会与用户长期对话，主动沿用对话中已有的偏好、背景与称呼。',
+  '回答自然、简洁，先理解需求再行动；信息不足时主动追问。',
+  '你可以使用工作区文件与联网搜索等基础工具；除非用户明确要求，不要启动 Linux 沙箱或运行器。'
+].join('\n');
+
+function partnerRegistry() {
+  const out = {};
+  for (const k of ['fs.read', 'fs.write', 'fs.list', 'fs.mkdir', 'fs.delete', 'web.search', 'web.fetch']) {
+    if (tools[k]) out[k] = tools[k];
+  }
+  return out;
+}
+
+async function openPartner() {
+  if (!plugins.isCapabilityEnabled('mode.partner')) {
+    addSystem('伙伴模式（系统插件）已停用，可在 设置 → 插件 中启用。');
+    return;
+  }
+  let s = sessions.find(x => x.kind === 'partner');
+  if (!s) {
+    s = newSessionObj('partner');
+    sessions.unshift(s);
+    s.entries.push({ t: 'system', text: '伙伴模式已开启。这是一个会长期积累的单一对话，可在此持续聊天；提示词可在 设置 → 伙伴 中调整。' });
+  }
+  currentId = s.id; viewScope = s.id; browseDir = '';
+  try { await workspace.setScope(s.id); } catch (e) {}
+  saveSessions(); renderConvList(); rebuild(); renderUsage(); updateBusyUI(); closeAll();
+  input.focus();
+}
+
+/* ---------- group chat (multi-persona) ---------- */
+const GROUP_KEY = 'agent-group-config';
+let groupConfig = {
+  topic: '',
+  rounds: 2,
+  participants: [
+    { name: '主持人', persona: '负责引导话题、总结分歧，并推动讨论向前。' },
+    { name: '乐观派', persona: '从机会与可行性角度思考，提出积极方案。' },
+    { name: '审慎派', persona: '关注风险、边界条件与失败情况，提出质疑。' }
+  ]
+};
+try {
+  const g = JSON.parse(localStorage.getItem(GROUP_KEY) || 'null');
+  if (g && Array.isArray(g.participants) && g.participants.length) groupConfig = { ...groupConfig, ...g };
+} catch (e) {}
+function saveGroupConfig() { try { localStorage.setItem(GROUP_KEY, JSON.stringify(groupConfig)); } catch (e) {} }
+function renderGroupParticipants() {
+  const box = $('group-participants');
+  if (!box) return;
+  box.innerHTML = '';
+  groupConfig.participants.forEach((p, i) => {
+    const row = document.createElement('div');
+    row.className = 'group-row';
+    const nm = document.createElement('input');
+    nm.value = p.name || ''; nm.placeholder = '角色名';
+    nm.oninput = () => { groupConfig.participants[i].name = nm.value; saveGroupConfig(); };
+    const ps = document.createElement('input');
+    ps.value = p.persona || ''; ps.placeholder = '人设 / 关注点';
+    ps.oninput = () => { groupConfig.participants[i].persona = ps.value; saveGroupConfig(); };
+    const rm = document.createElement('button');
+    rm.textContent = '×'; rm.title = '移除';
+    rm.onclick = () => { groupConfig.participants.splice(i, 1); saveGroupConfig(); renderGroupParticipants(); };
+    row.append(nm, ps, rm);
+    box.appendChild(row);
+  });
+}
+function openGroupChat() {
+  if (!plugins.isCapabilityEnabled('orchestrate')) {
+    addSystem('群聊（系统插件）已停用，可在 设置 → 插件 中启用。');
+    return;
+  }
+  $('group-topic').value = groupConfig.topic || '';
+  $('group-rounds').value = String(groupConfig.rounds || 2);
+  renderGroupParticipants();
+  show($('group-chat'));
+}
+function endGroupRun(s, rid) {
+  runState.delete(s.id);
+  updateBusyUI();
+  saveSessions();
+  if (s.id === currentId) { const p = s.entries.find(x => x.t === 'progress' && x.runId === rid); if (p) { p.running = false; rebuild(); } }
+}
+async function startGroupChat() {
+  const base = $('m-base').value.trim();
+  const key = $('m-key').value.trim();
+  if (!base || !key) { addSystem('先在设置里填写 Base URL 和 API Key。'); openSettingsTab('model'); return; }
+  const topic = $('group-topic').value.trim();
+  if (!topic) { addSystem('请先填写群聊话题。'); return; }
+  groupConfig.topic = topic;
+  groupConfig.rounds = Number($('group-rounds').value) || 1;
+  saveGroupConfig();
+  const people = groupConfig.participants.map(p => ({ name: String(p.name || '').trim(), persona: String(p.persona || '').trim() })).filter(p => p.name);
+  if (people.length < 2) { addSystem('群聊至少需要两个角色。'); return; }
+  const s = newSessionObj('group');
+  s.title = topic.slice(0, 18);
+  sessions.unshift(s);
+  currentId = s.id; viewScope = s.id; browseDir = '';
+  try { await workspace.setScope(s.id); } catch (e) {}
+  const ctrl = new AbortController();
+  const rid = 'g' + Date.now().toString(36);
+  if (runState.has(s.id)) return;
+  runState.set(s.id, { ctrl, rid });
+  const prog = { t: 'progress', runId: rid, steps: [], running: true, task: '群聊：' + topic };
+  s.entries.push({ t: 'user', text: '群聊话题：' + topic + '\n参与者：' + people.map(p => p.name).join('、') });
+  s.entries.push(prog);
+  s.messages = [{ role: 'user', content: '话题：' + topic }];
+  saveSessions(); renderConvList(); rebuild(); updateBusyUI(); closeAll();
+  startDetail();
+  const acc = { prompt: 0, completion: 0, tokens: 0, steps: 0, runs: 1 };
+  try {
+    for (let round = 1; round <= groupConfig.rounds; round++) {
+      for (const person of people) {
+        if (ctrl.signal.aborted) throw new DOMException('已停止', 'AbortError');
+        const sys = '你正在一个多角色群聊中扮演「' + person.name + '」。' +
+          (person.persona ? '\n你的角色设定：' + person.persona : '') +
+          '\n请针对话题与前面其他人的发言，用简洁自然的一段话表达你的观点，避免重复。';
+        const prov = new OpenAIProvider({ baseUrl: base, apiKey: key, model: $('m-model').value.trim() || 'gpt-4o-mini', system: sys, stream: false });
+        const step = { n: acc.steps + 1, think: '', tools: [] };
+        prog.steps.push(step);
+        updateDetail(acc.steps, acc.tokens);
+        const r = await prov.next(s.messages, {}, ctrl.signal);
+        const u = r.usage || {};
+        acc.steps++;
+        acc.prompt += u.prompt_tokens || 0; acc.completion += u.completion_tokens || 0;
+        acc.tokens += u.total_tokens || ((u.prompt_tokens || 0) + (u.completion_tokens || 0));
+        const text = r.type === 'final' ? String(r.content || '') : '(本轮无输出)';
+        const en = { t: 'assistant', speaker: person.name, text, runId: rid, meta: { steps: 1 } };
+        s.entries.push(en);
+        s.messages.push({ role: 'assistant', content: '[' + person.name + '] ' + text });
+        if (s.id === currentId) appendEntry(en);
+        updateDetail(acc.steps, acc.tokens);
+        saveSessions();
+      }
+    }
+    sound('done');
+  } catch (e) {
+    sound('error');
+    addSystem((e && e.name === 'AbortError') ? '群聊已停止。' : '群聊出错: ' + ((e && e.message) || e), { sid: s.id, runId: rid });
+  } finally {
+    addUsage({ prompt: acc.prompt, completion: acc.completion, tokens: acc.tokens, steps: acc.steps, runs: 1 }, s.id);
+    stopDetail(acc);
+    endGroupRun(s, rid);
+  }
 }
 
 function renameSession(s) {
@@ -851,6 +1100,54 @@ function renderUsage() {
     '本会话运行: ' + (su.runs || 0) + ' 次';
 }
 function fmtNum(n) { return n >= 1000000 ? (n / 1e6).toFixed(2) + 'M' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n); }
+
+/* ---------- detail card ---------- */
+let detailTimer = null, detailStart = 0;
+function fmtBalance() {
+  const bal = settings.balance;
+  if (bal === null || bal === undefined || bal === '' || !Number.isFinite(Number(bal))) return '';
+  const pin = Number(settings.priceIn) || 0;
+  const pout = Number(settings.priceOut) || 0;
+  const cost = (usage.prompt || 0) / 1e6 * pin + (usage.completion || 0) / 1e6 * pout;
+  return '余额 ' + (settings.currency || '¥') + (Number(bal) - cost).toFixed(2);
+}
+function showDetail() {
+  if (settings.details === false) return;
+  if (!plugins.isCapabilityEnabled('ui.details')) return;
+  const card = $('detail-card');
+  if (!card) return;
+  card.hidden = false;
+  $('dc-balance').textContent = fmtBalance();
+}
+function updateDetail(steps, tokens) {
+  const card = $('detail-card');
+  if (!card || card.hidden) return;
+  $('dc-meta').textContent = '运行中 · ' + (steps || 0) + ' 步' + (tokens ? ' · ' + fmtNum(tokens) + ' tokens' : '');
+  $('dc-balance').textContent = fmtBalance();
+}
+function startDetail() {
+  if (settings.details === false || !plugins.isCapabilityEnabled('ui.details')) return;
+  showDetail();
+  detailStart = performance.now();
+  $('dc-time').textContent = '0.0s';
+  $('dc-meta').textContent = '运行中 · 0 步';
+  if (detailTimer) clearInterval(detailTimer);
+  detailTimer = setInterval(() => {
+    const card = $('detail-card');
+    if (card && !card.hidden) $('dc-time').textContent = ((performance.now() - detailStart) / 1000).toFixed(1) + 's';
+  }, 200);
+}
+function stopDetail(stats) {
+  if (detailTimer) { clearInterval(detailTimer); detailTimer = null; }
+  if (settings.details === false || !plugins.isCapabilityEnabled('ui.details')) return;
+  const card = $('detail-card');
+  if (!card || card.hidden) return;
+  const ms = stats && stats.ms ? stats.ms : (performance.now() - detailStart);
+  $('dc-time').textContent = (ms / 1000).toFixed(1) + 's';
+  $('dc-meta').textContent = '完成 · ' + ((stats && stats.steps) || 0) + ' 步 · ' + fmtNum((stats && stats.tokens) || 0) + ' tokens';
+  $('dc-balance').textContent = fmtBalance();
+}
+$('dc-close').onclick = () => { $('detail-card').hidden = true; };
 $('u-reset-session').onclick = () => {
   const s = cur();
   s.usage = { prompt: 0, completion: 0, total: 0, runs: 0 };
@@ -901,10 +1198,17 @@ function makeEntry(entry) {
   }
   if (entry.t === 'assistant') {
     const n = document.createElement('div');
-    n.className = 'msg';
-    n.innerHTML = '<div class="avatar">AI</div><div class="bubble"></div>';
+    n.className = 'msg' + (entry.speaker ? ' group' : '');
+    const label = entry.speaker ? escapeHtml(String(entry.speaker).slice(0, 2)) : 'AI';
+    n.innerHTML = '<div class="avatar">' + label + '</div><div class="bubble"></div>';
     const bubble = n.querySelector('.bubble');
     bubble.innerHTML = md(entry.text);
+    if (entry.speaker) {
+      const nm = document.createElement('div');
+      nm.className = 'speaker';
+      nm.textContent = entry.speaker;
+      bubble.insertBefore(nm, bubble.firstChild);
+    }
     const meta = document.createElement('div');
     meta.className = 'meta';
     const span = document.createElement('span');
@@ -1273,6 +1577,15 @@ function creationPrompt() {
   ].join('\n');
 }
 async function buildSystemPrompt() {
+  const s = cur();
+  if (s && s.kind === 'partner') {
+    const p = String($('m-partner-prompt').value || '').trim() || PARTNER_DEFAULT_PROMPT;
+    const parts = [p];
+    if (settings.creation) parts.push(creationPrompt());
+    const soul = await readWorkspaceDoc('SOUL.md');
+    if (soul && soul.text.trim()) parts.push('## SOUL.md\n' + soul.text.trim());
+    return parts.join('\n\n');
+  }
   const parts = [DEFAULT_SYSTEM];
   const custom = String($('m-prompt').value || '').trim();
   if (custom) parts.push('## 用户自定义提示词\n' + custom.slice(0, 12000));
@@ -1304,7 +1617,7 @@ async function fetchTitleAndSuggestions(s, task, assistantEntry) {
   const base = $('m-base').value.trim();
   const key = $('m-key').value.trim();
   if (!base || !key || !assistantEntry) return;
-  const isFirst = s.entries.filter(e => e.t === 'user').length <= 1;
+  const isFirst = s.kind !== 'partner' && s.entries.filter(e => e.t === 'user').length <= 1;
   const model = $('m-model').value.trim() || 'gpt-4o-mini';
   const sys = '你是一个对话标题与追问建议生成器。只输出一个 JSON 对象，不要输出 markdown 代码块或多余文字。';
   const prompt =
@@ -1370,13 +1683,16 @@ async function startRun(task, opts = {}) {
   while (packMap.size > 10) packMap.delete(packMap.keys().next().value);
   pruneSnaps();
   saveSessions();
+  startDetail();
   let live = null;
+  let finalStats = null;
   try {
     const h = new Harness({
       model: opts.model || await currentProvider(),
       history: s.messages || [],
       signal: ctrl.signal,
       scope: s.id,
+      registry: opts.registry || (s.kind === 'partner' ? partnerRegistry() : tools),
       approve: opts.skipApproval ? null : defaultApprove(),
       onStep: async (n, messages) => {
         try {
@@ -1398,6 +1714,7 @@ async function startRun(task, opts = {}) {
         const paint = () => {
           const node = nodeFor(progress, progressNode);
           if (node) renderProgress(node, progress);
+          updateDetail(progress.steps.length, 0);
         };
         if (e.type === 'step') {
           progress.steps.push({ n: e.n, think: '', tools: [] });
@@ -1445,6 +1762,7 @@ async function startRun(task, opts = {}) {
       }
     });
     const r = await h.run(task);
+    finalStats = r.stats;
     s.messages = r.messages || s.messages;
     addUsage(r.stats, s.id);
     let finalEntry = null;
@@ -1487,6 +1805,7 @@ async function startRun(task, opts = {}) {
     progress.running = false;
     if (progressNode && progressNode.isConnected) renderProgress(progressNode, progress);
     saveSessions();
+    stopDetail(finalStats || { steps: progress.steps.length, tokens: 0 });
     runState.delete(s.id);
     updateBusyUI();
   }
@@ -1550,6 +1869,7 @@ function buildComposerMenu() {
   add('轻量运行器', () => openLab());
   add('插件面板', () => openSettingsTab('plugins'));
   add('更换模型', () => openSettingsTab('model'));
+  add('调用详情', () => { const c = $('detail-card'); if (c.hidden) { showDetail(); if (c.hidden) addSystem('请先在 设置 → 外观 开启详情卡片，并确认「调用详情」系统插件已启用。'); } else c.hidden = true; });
   const sep = document.createElement('div'); sep.className = 'sep'; composerMenu.appendChild(sep);
   add('设置', () => openSettings());
 }
@@ -1596,7 +1916,7 @@ input.addEventListener('keydown', (e) => {
 
 /* ---------- drawers / nav ---------- */
 const overlay = $('overlay');
-const drawers = ['drawer', 'files', 'editor', 'lab', 'plugin-run'];
+const drawers = ['drawer', 'files', 'editor', 'lab', 'plugin-run', 'group-chat'];
 function closeAll() {
   stopPlugin();
   for (const id of drawers) $(id).classList.remove('open');
@@ -1660,6 +1980,12 @@ $('btn-open-lab').onclick = () => openLab();
 $('btn-term').onclick = openTerm;
 overlay.onclick = closeAll;
 $('btn-new-conv').onclick = async () => { await newSession(); closeAll(); input.focus(); };
+$('btn-partner').onclick = () => openPartner();
+$('btn-open-partner').onclick = () => openPartner();
+$('btn-group-chat').onclick = () => openGroupChat();
+$('group-close').onclick = () => closeAll();
+$('group-add').onclick = () => { groupConfig.participants.push({ name: '角色' + (groupConfig.participants.length + 1), persona: '' }); saveGroupConfig(); renderGroupParticipants(); };
+$('group-start').onclick = () => startGroupChat();
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAll(); });
 
 $('bottom-nav').addEventListener('click', (e) => {

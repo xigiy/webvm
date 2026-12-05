@@ -41,6 +41,21 @@ export const OFFICIAL_PLUGINS = [
     id: 'official-linux', name: 'Linux 沙箱', version: '1.5.1', official: true,
     capability: 'sandbox', enabled: true, permissions: [], deletable: false,
     description: 'CheerpX Linux 虚拟机：终端与 sandbox.* 工具。关闭后将完全不可用。'
+  },
+  {
+    id: 'official-partner', name: '伙伴模式', version: '1.0', official: true,
+    capability: 'mode.partner', enabled: true, permissions: [], deletable: false,
+    description: '区别于 agent 的长期助理：单一对话持续积累，支持自定义伙伴提示词与基础工具。'
+  },
+  {
+    id: 'official-orchestrator', name: '群聊与子代理', version: '1.0', official: true,
+    capability: 'orchestrate', enabled: true, permissions: [], deletable: false,
+    description: '多角色群聊与 subagent.run 子代理编排：把复杂任务拆给多个专注的子代理。'
+  },
+  {
+    id: 'official-details', name: '调用详情', version: '1.0', official: true,
+    capability: 'ui.details', enabled: true, permissions: [], deletable: false,
+    description: '发送后在输入框上方显示一张小卡片：当前调用耗时、步数、tokens 与可配置余额。'
   }
 ];
 const OFF_KEY = 'agent-official-off';
