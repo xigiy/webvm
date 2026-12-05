@@ -5,6 +5,7 @@
 // operations go through a small postMessage RPC with declared permissions.
 import { unzip } from './skills.js?v=19';
 import { workspace } from './agent.js?v=19';
+import { zipStore } from './zip.js?v=19';
 
 const LS_KEY = 'agent-plugins';
 const DIR = 'agent-plugins';
@@ -224,7 +225,14 @@ function bridge(cfg) {
     clipboard: { write: function(t) { return call('clipboard.write', { text: t }); } },
     notify: function(t) { return call('notify', { text: t }); },
     prompt: function(t) { return call('agent.prompt', { text: t }); },
-    close: function() { return call('ui.close', {}); }
+    close: function() { return call('ui.close', {}); },
+    ui: {
+      float: function(opts) { return call('ui.float', opts || {}); },
+      dock: function() { return call('ui.dock', {}); },
+      addButton: function(opts) { return call('ui.addButton', opts || {}); },
+      removeButton: function(id) { return call('ui.removeButton', { id: id }); },
+      toast: function(t) { return call('ui.toast', { text: t }); }
+    }
   };
   window.HarnessPlugin = window.HarnessPlugin || {};
   parent.postMessage({ __harness: 1, kind: 'ready' }, '*');
@@ -295,76 +303,8 @@ const SAMPLE_HTML = `<!doctype html>
 </html>`;
 
 /* ---------- plugin packaging (creation mode) ---------- */
-function crc32(bytes) {
-  let crc = 0xffffffff;
-  for (let i = 0; i < bytes.length; i++) {
-    let c = (crc ^ bytes[i]) & 0xff;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    crc = (crc >>> 8) ^ c;
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-// Minimal ZIP writer (stored entries). Enough for plugin.json + index.html.
-function zipStore(files) {
-  const enc = new TextEncoder();
-  const now = new Date();
-  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | Math.floor(now.getSeconds() / 2);
-  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
-  const locals = [];
-  const centrals = [];
-  let offset = 0;
-  for (const [name, content] of Object.entries(files)) {
-    const nameBytes = enc.encode(name);
-    const data = typeof content === 'string' ? enc.encode(content) : content;
-    const crc = crc32(data);
-    const local = new Uint8Array(30 + nameBytes.length);
-    const lv = new DataView(local.buffer);
-    lv.setUint32(0, 0x04034b50, true);
-    lv.setUint16(4, 20, true);
-    lv.setUint16(6, 0x0800, true);
-    lv.setUint16(8, 0, true);
-    lv.setUint16(10, dosTime, true);
-    lv.setUint16(12, dosDate, true);
-    lv.setUint32(14, crc, true);
-    lv.setUint32(18, data.length, true);
-    lv.setUint32(22, data.length, true);
-    lv.setUint16(26, nameBytes.length, true);
-    lv.setUint16(28, 0, true);
-    local.set(nameBytes, 30);
-    locals.push(local, data);
-
-    const cd = new Uint8Array(46 + nameBytes.length);
-    const cv = new DataView(cd.buffer);
-    cv.setUint32(0, 0x02014b50, true);
-    cv.setUint16(4, 20, true);
-    cv.setUint16(6, 20, true);
-    cv.setUint16(8, 0x0800, true);
-    cv.setUint16(10, 0, true);
-    cv.setUint16(12, dosTime, true);
-    cv.setUint16(14, dosDate, true);
-    cv.setUint32(16, crc, true);
-    cv.setUint32(20, data.length, true);
-    cv.setUint32(24, data.length, true);
-    cv.setUint16(28, nameBytes.length, true);
-    cv.setUint32(42, offset, true);
-    cd.set(nameBytes, 46);
-    centrals.push(cd);
-    offset += local.length + data.length;
-  }
-  const cdSize = centrals.reduce((a, b) => a + b.length, 0);
-  const eocd = new Uint8Array(22);
-  const ev = new DataView(eocd.buffer);
-  ev.setUint32(0, 0x06054b50, true);
-  ev.setUint16(8, centrals.length, true);
-  ev.setUint16(10, centrals.length, true);
-  ev.setUint32(12, cdSize, true);
-  ev.setUint32(16, offset, true);
-  return new Blob([...locals, ...centrals, eocd], { type: 'application/zip' });
-}
-
 // Write an installable plugin zip into the current workspace.
-export async function packagePlugin({ name, description, version, permissions, html, filename } = {}) {
+export async function packagePlugin({ name, description, version, permissions, html, filename, sid } = {}) {
   const title = String(name || '未命名插件').slice(0, 40);
   let id = safeId(name || 'plugin');
   if (id === 'plugin' && !/[a-z0-9]/i.test(String(name || ''))) {
@@ -387,7 +327,7 @@ export async function packagePlugin({ name, description, version, permissions, h
     'index.html': String(html || '')
   });
   const out = String(filename || (id + '.zip')).replace(/^\/+/, '');
-  const r = await workspace.writeBlob(out, blob);
+  const r = await workspace.writeBlob(out, blob, sid);
   return { file: r.name, bytes: blob.size, manifest };
 }
 
@@ -456,6 +396,26 @@ export async function createRuntime(plugin, iframe, opts) {
     },
     'ui.close': () => {
       if (typeof opts.onClose === 'function') opts.onClose();
+      return true;
+    },
+    'ui.float': (p) => {
+      if (typeof opts.onFloat === 'function') opts.onFloat(p || {});
+      return true;
+    },
+    'ui.dock': () => {
+      if (typeof opts.onDock === 'function') opts.onDock();
+      return true;
+    },
+    'ui.addButton': (p) => {
+      if (typeof opts.onAddButton !== 'function') return null;
+      return opts.onAddButton({ label: String(p.label ?? ''), title: String(p.title ?? '') });
+    },
+    'ui.removeButton': (p) => {
+      if (typeof opts.onRemoveButton === 'function') opts.onRemoveButton(String(p.id ?? ''));
+      return true;
+    },
+    'ui.toast': (p) => {
+      if (typeof opts.onToast === 'function') opts.onToast(String(p.text ?? '').slice(0, 300));
       return true;
     },
     'info': () => ({

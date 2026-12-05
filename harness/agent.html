@@ -66,12 +66,18 @@
   .think summary { cursor: pointer; color: var(--muted); font-size: 12px; }
   .think div { white-space: pre-wrap; color: #9fb0c9; font-size: 13px; margin-top: 6px; }
 
-  .composer { border-top: 1px solid var(--line); padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, rgba(11,14,20,.75)); }
+  .composer { border-top: 1px solid var(--line); padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, rgba(11,14,20,.75)); position: relative; }
   .composer .wrap { display: flex; gap: 8px; align-items: flex-end; }
   .composer textarea { flex: 1; resize: none; height: 46px; max-height: 150px; background: #0b0f17; color: var(--text); border: 1px solid var(--line-2); border-radius: 12px; padding: 11px 13px; font: inherit; outline: none; }
   .composer textarea:focus { border-color: #33507f; }
   .composer button { height: 46px; padding: 0 20px; border-radius: 12px; }
   .composer button.stop { background: #3a1e24; border-color: #6b2b34; color: #ffd9de; }
+  .composer #btn-more { padding: 0 14px; font-size: 18px; line-height: 1; }
+  .composer-menu { position: absolute; left: 16px; bottom: calc(100% + 6px); z-index: 60; min-width: 168px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px; padding: 5px; box-shadow: 0 14px 40px rgba(0,0,0,.45); display: none; }
+  .composer-menu.open { display: block; }
+  .composer-menu button { display: block; width: 100%; height: auto; text-align: left; border: 0; background: transparent; color: var(--text); padding: 8px 11px; border-radius: 7px; font-size: 13px; }
+  .composer-menu button:hover { background: #1c2634; }
+  .composer-menu .sep { height: 1px; background: var(--line); margin: 4px 6px; }
 
   /* ---------- drawers ---------- */
   .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 44; }
@@ -138,6 +144,11 @@
   .preview img { display: block; max-width: 100%; }
   .preview iframe { width: 100%; height: 46vh; border: 0; background: #fff; }
   .preview .md { padding: 10px 12px; }
+  .diff { padding: 10px; font: 11.5px/1.55 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
+  .diff .d-add { color: #7fd6a4; background: rgba(95,191,143,.10); }
+  .diff .d-del { color: #ee8b94; background: rgba(224,108,117,.10); }
+  .diff .d-ctx { color: #9fb0c9; }
+  .diff .d-info { color: var(--muted); }
 
   /* ---------- editor ---------- */
   .editor-tree { max-height: 132px; overflow: auto; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px; }
@@ -177,6 +188,9 @@
   /* ---------- messages ---------- */
   .msg .meta { margin-top: 7px; font-size: 11px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .msg .meta button { padding: 1px 8px; font-size: 11px; border-radius: 5px; background: #131a28; border-color: var(--line); }
+  .suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+  .suggest button { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #12201e; border: 1px solid #255a50; color: #b9f0e5; }
+  .suggest button:hover { background: #173832; }
   .msg.streaming .bubble::after { content: '▍'; color: var(--accent); animation: blink 1s steps(2) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
   .progress { padding: 0; border-style: solid; }
@@ -227,6 +241,9 @@
   .plugin-item .row2 button { padding: 2px 8px; font-size: 11px; border-radius: 5px; }
   .plugin-item .on { color: var(--green); }
   .drawer.plugin { width: min(820px, 100vw); }
+  .drawer.plugin.floating { top: auto; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); left: auto; width: min(420px, 92vw); height: min(560px, 72vh); max-height: 72vh; padding: 10px calc(10px + env(safe-area-inset-right)) 10px; border: 1px solid var(--line-2); border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.55); overflow: hidden; display: flex; flex-direction: column; }
+  .drawer.plugin.floating .plugin-frame { flex: 1; height: auto; min-height: 0; margin-top: 8px; }
+  .drawer.plugin.floating .plugin-timer { display: none; }
   .plugin-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .plugin-head .grow { flex: 1; }
   .plugin-timer { font-size: 11px; color: var(--amber); border: 1px solid #4a3a1e; background: #241d10; padding: 2px 8px; border-radius: 999px; }
@@ -252,12 +269,14 @@
     .bubble { padding: 8px 11px; }
   }
   @media (max-width: 899px) {
-    #editor { display: flex; flex-direction: column; }
-    #editor .code-wrap { height: calc(100dvh - 300px); min-height: 240px; }
-    #editor #ed-text { font-size: 16px; }
-    #editor .cm-host .cm-editor { font-size: 16px; }
+    #editor { display: flex; flex-direction: column; padding: 12px calc(12px + env(safe-area-inset-right)) 18px; }
+    #editor .editor-tree { max-height: 72px; margin: 6px 0; }
+    #editor .code-wrap { height: calc(100dvh - 330px); min-height: 180px; }
+    #editor #ed-text { font-size: 13px; }
+    #editor .cm-host .cm-editor { font-size: 13px; }
     #editor .cm-host .cm-scroller { -webkit-overflow-scrolling: touch; }
     #editor .code-wrap:focus-within { border-color: #33507f; }
+    .drawer.plugin.floating { right: 8px; left: 8px; width: auto; bottom: calc(66px + env(safe-area-inset-bottom)); height: min(480px, 66vh); }
   }
   @media (max-width: 560px) {
     .brand { font-size: 12.5px; }
@@ -295,6 +314,7 @@
       <span class="pill"><i class="dot" id="d-sandbox"></i><span id="s-sandbox">CACHE</span></span>
       <span class="pill desk-only" id="s-coi">coi: ?</span>
       <span class="grow"></span>
+      <span id="plugin-buttons" style="display:flex;gap:6px"></span>
       <button id="btn-demo" class="icon desk-only">演示</button>
       <button id="btn-files" class="icon desk-only">文件</button>
       <button id="btn-editor" class="icon desk-only">编辑器</button>
@@ -304,7 +324,9 @@
     </div>
     <div class="chat"><div class="wrap" id="transcript"></div></div>
     <div class="composer">
+      <div class="composer-menu" id="composer-menu"></div>
       <div class="wrap">
+        <button id="btn-more" class="icon" title="更多功能">＋</button>
         <textarea id="input" placeholder="给 agent 一个任务，例如：在工作区写 index.html，然后用文件预览打开"></textarea>
         <button id="btn-send">发送</button>
       </div>
@@ -331,6 +353,7 @@
     <button id="ws-upload-btn">上传</button>
     <button id="ws-new">新建文件</button>
     <button id="ws-mkdir">新建文件夹</button>
+    <button id="ws-zip">下载文件夹</button>
   </div>
   <div class="pathbar"><button id="ws-up" title="上一级">↑</button><span id="ws-path" class="p">/</span></div>
   <input id="ws-upload" type="file" multiple style="display:none">
@@ -529,6 +552,7 @@
     <b id="plugin-run-name">插件</b>
     <span class="plugin-timer" id="plugin-timer" style="display:none">试用 30s</span>
     <span class="grow"></span>
+    <button id="plugin-float" class="icon">悬浮</button>
     <button id="plugin-run-close" class="icon">关闭</button>
   </div>
   <iframe id="plugin-frame" class="plugin-frame" sandbox="allow-scripts allow-forms allow-modals" referrerpolicy="no-referrer"></iframe>
@@ -576,7 +600,7 @@ const pluginPackageTool = {
     },
     required: ['name', 'html']
   },
-  run: (a) => plugins.packagePlugin(a)
+  run: (a) => plugins.packagePlugin({ ...a, sid: a.__scope })
 };
 function applyCapabilityGates() {
   for (const [name, def] of Object.entries(ALL_TOOLS)) {
@@ -595,7 +619,8 @@ function applyCapabilityGates() {
 const $ = (id) => document.getElementById(id);
 const transcript = $('transcript');
 const input = $('input');
-let busy = false;
+const runState = new Map(); // session id -> { ctrl, rid, progress }
+const isBusy = (sid) => runState.has(sid || (cur() && cur().id));
 
 /* ---------- settings ---------- */
 const SET_KEY = 'agent-settings';
@@ -740,6 +765,7 @@ async function newSession() {
   try { await workspace.setScope(s.id); } catch (e) {}
   saveSessions();
   renderConvList(); rebuild(); renderUsage();
+  updateBusyUI();
 }
 
 async function switchSession(id) {
@@ -750,6 +776,7 @@ async function switchSession(id) {
   try { await workspace.setScope(id); } catch (e) {}
   saveSessions();
   renderConvList(); rebuild(); renderUsage();
+  updateBusyUI();
   closeAll();
 }
 
@@ -794,14 +821,14 @@ function renderConvList() {
 }
 
 /* ---------- usage ---------- */
-function addUsage(stats) {
+function addUsage(stats, sid) {
   if (!stats) return;
   const p = stats.prompt || 0, c = stats.completion || 0;
   const t = stats.tokens || (p + c);
   usage.prompt += p; usage.completion += c; usage.total += t;
   usage.runs += stats.runs || 1;
   saveUsage();
-  const s = cur();
+  const s = (sid && sessions.find(x => x.id === sid)) || cur();
   s.usage = s.usage || { prompt: 0, completion: 0, total: 0, runs: 0 };
   s.usage.prompt += p; s.usage.completion += c; s.usage.total += t; s.usage.runs += 1;
   saveSessions(); renderUsage();
@@ -890,6 +917,21 @@ function makeEntry(entry) {
       meta.appendChild(b);
     }
     if (meta.textContent || entry.task) bubble.appendChild(meta);
+    if (entry.suggestions && entry.suggestions.length) {
+      const chips = document.createElement('div');
+      chips.className = 'suggest';
+      for (const sug of entry.suggestions) {
+        const c = document.createElement('button');
+        c.textContent = sug;
+        c.onclick = () => {
+          if (isBusy()) { addSystem('当前对话正在运行，请稍候。'); return; }
+          input.value = sug;
+          sendTask();
+        };
+        chips.appendChild(c);
+      }
+      bubble.appendChild(chips);
+    }
     return n;
   }
   if (entry.t === 'progress') {
@@ -947,6 +989,13 @@ function appendEntry(entry) {
   transcript.appendChild(n);
   const chat = document.querySelector('.chat');
   chat.scrollTop = chat.scrollHeight;
+  return n;
+}
+function renderEntryNode(entry, oldNode) {
+  const n = makeEntry(entry);
+  n._entry = entry;
+  attachMsgMenu(n, entry);
+  if (oldNode && oldNode.isConnected) oldNode.replaceWith(n);
   return n;
 }
 function attachMsgMenu(node, entry) {
@@ -1038,7 +1087,7 @@ async function copyText(text) {
 }
 
 async function undoToEntry(entry) {
-  if (busy) { addSystem('正在运行，先停止后再撤销。'); return; }
+  if (isBusy()) { addSystem('当前对话正在运行，先停止后再撤销。'); return; }
   const s = cur();
   const idx = s.entries.indexOf(entry);
   if (idx < 0) { addSystem('找不到这条消息。'); return; }
@@ -1061,7 +1110,7 @@ async function undoToEntry(entry) {
     const map = snapStore.get(s.id);
     const arr = map && map.get(runId);
     if (arr && arr.length) {
-      try { await workspace.restore(arr[0].files); } catch (e) {}
+      try { await workspace.restore(arr[0].files, s.id); } catch (e) {}
     }
   }
   s.entries = s.entries.slice(0, cut);
@@ -1084,14 +1133,14 @@ function hasSnapshot(entry, n) {
 }
 
 async function undoStep(entry, n) {
-  if (busy) return;
+  if (isBusy()) return;
   const s = cur();
   const m = snapStore.get(s.id);
   const arr = m && m.get(entry.runId);
   const rec = arr && arr.find(x => x.step === n);
   if (!rec) { addSystem('该步骤的回退点已过期（仅保留最近三个对话的回退点）。'); return; }
   if (!confirm('撤销到第 ' + n + ' 步之前？将回退工作区文件，并丢弃该步及之后的对话。')) return;
-  try { await workspace.restore(rec.files); }
+  try { await workspace.restore(rec.files, s.id); }
   catch (e) { addSystem('文件回退失败: ' + ((e && e.message) || e)); return; }
   s.messages = (s.messages || []).slice(0, rec.msgLen);
   s.entries = s.entries.slice(0, rec.entriesLen);
@@ -1184,19 +1233,22 @@ vm.hooks.error = (m) => addSystem('VM: ' + m);
 $('s-coi').textContent = 'coi: ' + crossOriginIsolated;
 
 function addSystem(text, extra = {}, persist = true) {
+  const sid = extra && extra.sid;
+  const target = sid ? (sessions.find(x => x.id === sid) || cur()) : cur();
   const en = { t: 'system', text, ...extra };
-  if (persist) { cur().entries.push(en); saveSessions(); }
-  appendEntry(en);
+  delete en.sid;
+  if (persist) { target.entries.push(en); saveSessions(); }
+  if (target.id === currentId) appendEntry(en);
 }
 
 /* ---------- run ---------- */
-let abortCtrl = null;
-const setBusyUI = (on) => {
+function updateBusyUI() {
+  const on = runState.has(cur().id);
   const b = $('btn-send');
   b.textContent = on ? '停止' : '发送';
   b.classList.toggle('stop', on);
   $('btn-demo').disabled = on;
-};
+}
 async function readWorkspaceDoc(name) {
   try {
     const items = await workspace.list('', currentId);
@@ -1215,6 +1267,7 @@ function creationPrompt() {
     '- permissions 只能取 storage, fs:read, fs:write, clipboard, notify, agent。',
     '- index.html 必须自包含（不引用外部脚本/样式），运行在无同源权限的 sandbox iframe 中。',
     '- 插件可用 window.Harness：storage.get/set/remove, fs.list/read/write, clipboard.write, notify, prompt, close。',
+    '- 插件还可调用 window.Harness.ui：float()/dock() 切换悬浮窗或抽屉，addButton({label,title}) 在宿主顶部添加按钮（返回 id），removeButton(id) 移除按钮，toast(text) 弹提示。',
     '- 用 plugin.package 工具把 name/html 打包成 <id>.zip 写入工作区，然后提示用户在 设置 → 插件 → 导入 .zip 安装。',
     '- 也可以直接在工作区创建网页文件，并用编辑器预览。'
   ].join('\n');
@@ -1245,13 +1298,62 @@ function defaultApprove() {
     window.confirm('允许执行工具：' + name + '\n\n' + JSON.stringify(args || {}).slice(0, 400));
 }
 
+// After each run, ask a non-streaming, tool-less model call for a conversation
+// title (first turn only) and three follow-up suggestions. Failures stay silent.
+async function fetchTitleAndSuggestions(s, task, assistantEntry) {
+  const base = $('m-base').value.trim();
+  const key = $('m-key').value.trim();
+  if (!base || !key || !assistantEntry) return;
+  const isFirst = s.entries.filter(e => e.t === 'user').length <= 1;
+  const model = $('m-model').value.trim() || 'gpt-4o-mini';
+  const sys = '你是一个对话标题与追问建议生成器。只输出一个 JSON 对象，不要输出 markdown 代码块或多余文字。';
+  const prompt =
+    '用户请求：' + task + '\n\n助手回答：' + String(assistantEntry.text || '').slice(0, 1600) +
+    '\n\n' +
+    (isFirst ? '请为这段对话起一个不超过 14 个汉字、概括用户意图的标题。\n' : '') +
+    '请给出 3 个用户接下来最可能提出的简短追问（每条不超过 20 个字）。\n' +
+    '输出 JSON：' + (isFirst
+      ? '{"title":"...","suggestions":["...","...","..."]}'
+      : '{"suggestions":["...","...","..."]}');
+  const prov = new OpenAIProvider({ baseUrl: base, apiKey: key, model, system: sys, stream: false });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const r = await prov.next([{ role: 'user', content: prompt }], {}, ctrl.signal);
+    const text = r.type === 'final' ? String(r.content || '') : '';
+    const m = text.match(/\{[\s\S]*\}/);
+    if (!m) return;
+    const j = JSON.parse(m[0]);
+    let changed = false;
+    const title = String(j.title || '').trim().slice(0, 24);
+    if (isFirst && title) {
+      s.title = title;
+      changed = true;
+      renderConvList();
+    }
+    const sugg = Array.isArray(j.suggestions)
+      ? j.suggestions.map(x => String(x).trim()).filter(Boolean).slice(0, 3)
+      : [];
+    if (sugg.length) {
+      assistantEntry.suggestions = sugg;
+      changed = true;
+      if (s.id === currentId) {
+        const node = [...transcript.children].find(n => n._entry === assistantEntry);
+        if (node && node.isConnected) renderEntryNode(assistantEntry, node);
+      }
+    }
+    if (changed) saveSessions();
+  } catch (e) { /* 静默失败：不影响正常对话 */ }
+  finally { clearTimeout(timer); }
+}
+
 async function startRun(task, opts = {}) {
-  if (busy) return;
-  busy = true;
-  abortCtrl = new AbortController();
-  setBusyUI(true);
-  const s = cur();
+  const s = opts.session || cur();
+  if (runState.has(s.id)) return;
+  const ctrl = new AbortController();
   const rid = opts.runId || ('r' + Date.now().toString(36));
+  runState.set(s.id, { ctrl, rid });
+  updateBusyUI();
   let userEntry = opts.userEntry || null;
   if (!userEntry) {
     if (!s.title || s.title === '新对话') s.title = (opts.title || task).slice(0, 24);
@@ -1260,7 +1362,8 @@ async function startRun(task, opts = {}) {
   }
   const progress = { t: 'progress', runId: rid, steps: [], running: true, task, msgLen: userEntry.msgLen };
   s.entries.push(progress);
-  const progressNode = appendEntry(progress);
+  runState.get(s.id).progress = progress;
+  const progressNode = s.id === currentId ? appendEntry(progress) : null;
   let packMap = snapStore.get(s.id);
   if (!packMap) { packMap = new Map(); snapStore.set(s.id, packMap); }
   packMap.set(rid, []);
@@ -1272,11 +1375,12 @@ async function startRun(task, opts = {}) {
     const h = new Harness({
       model: opts.model || await currentProvider(),
       history: s.messages || [],
-      signal: abortCtrl.signal,
+      signal: ctrl.signal,
+      scope: s.id,
       approve: opts.skipApproval ? null : defaultApprove(),
       onStep: async (n, messages) => {
         try {
-          const files = await workspace.snapshot();
+          const files = await workspace.snapshot(s.id);
           const pm = snapStore.get(s.id);
           const arr = pm && pm.get(rid);
           if (arr) {
@@ -1287,83 +1391,109 @@ async function startRun(task, opts = {}) {
         } catch (e) { /* workspace unavailable */ }
       },
       onEvent: (e) => {
+        const nodeFor = (en, fallback) => {
+          if (fallback && fallback.isConnected) return fallback;
+          return [...transcript.children].find(n => n._entry === en) || null;
+        };
+        const paint = () => {
+          const node = nodeFor(progress, progressNode);
+          if (node) renderProgress(node, progress);
+        };
         if (e.type === 'step') {
           progress.steps.push({ n: e.n, think: '', tools: [] });
-          renderProgress(progressNode, progress);
+          paint();
         } else if (e.type === 'thinking') {
           const st = progress.steps[progress.steps.length - 1];
           if (!st) return;
           st.think = e.content;
-          renderProgress(progressNode, progress);
+          paint();
         } else if (e.type === 'tool-start') {
           const st = progress.steps[progress.steps.length - 1];
           if (!st) return;
           st.tools.push({ tool: e.tool, args: e.args, needs: e.requiresSandbox, result: null });
-          renderProgress(progressNode, progress);
+          paint();
         } else if (e.type === 'tool-end' || e.type === 'tool-denied') {
           const st = progress.steps[progress.steps.length - 1];
           if (!st || !st.tools.length) return;
           const tool = st.tools[st.tools.length - 1];
           tool.result = e.type === 'tool-denied' ? { denied: true } : e.result;
-          renderProgress(progressNode, progress);
+          paint();
           saveSessions();
         } else if (e.type === 'assistant-delta') {
           if (!live) {
             const en = { t: 'assistant', text: '', runId: rid, msgLen: userEntry.msgLen };
             s.entries.push(en);
-            const node = appendEntry(en);
-            node.classList.add('streaming');
-            live = { en, node };
+            if (s.id === currentId) {
+              const node = appendEntry(en);
+              node.classList.add('streaming');
+              live = { en, node };
+            } else {
+              live = { en, node: null };
+            }
           }
           live.en.text += e.content;
-          live.node.querySelector('.bubble').textContent = live.en.text;
-          const chat = document.querySelector('.chat');
-          chat.scrollTop = chat.scrollHeight;
+          if (s.id === currentId) {
+            if (!live.node || !live.node.isConnected) {
+              live.node = nodeFor(live.en, null) || appendEntry(live.en);
+              live.node.classList.add('streaming');
+            }
+            live.node.querySelector('.bubble').textContent = live.en.text;
+            const chat = document.querySelector('.chat');
+            chat.scrollTop = chat.scrollHeight;
+          }
         }
       }
     });
     const r = await h.run(task);
     s.messages = r.messages || s.messages;
-    addUsage(r.stats);
+    addUsage(r.stats, s.id);
+    let finalEntry = null;
     if (live) {
       live.en.text = r.result || live.en.text || '(空结果)';
       live.en.meta = r.stats;
       live.en.task = task;
-      live.node.classList.remove('streaming');
-      live.node.replaceWith(makeEntry(live.en));
+      finalEntry = live.en;
+      if (live.node && live.node.isConnected) {
+        live.node.classList.remove('streaming');
+        renderEntryNode(live.en, live.node);
+      }
       live = null;
     } else {
       const en = { t: 'assistant', text: r.result || '(空结果)', meta: r.stats, runId: rid, task, msgLen: userEntry.msgLen };
-      s.entries.push(en); appendEntry(en);
+      s.entries.push(en);
+      finalEntry = en;
+      if (s.id === currentId) appendEntry(en);
     }
     sound('done');
+    if (finalEntry) fetchTitleAndSuggestions(s, task, finalEntry);
   } catch (e) {
     sound('error');
     if (live) {
       live.en.text = live.en.text || '（未产生输出）';
       live.en.aborted = true;
       live.en.task = task;
-      live.node.classList.remove('streaming');
-      live.node.replaceWith(makeEntry(live.en));
+      if (live.node && live.node.isConnected) {
+        live.node.classList.remove('streaming');
+        live.node.replaceWith(makeEntry(live.en));
+      }
       live = null;
-      if (!(e && e.name === 'AbortError')) addSystem('生成中断: ' + ((e && e.message) || e), { runId: rid });
+      if (!(e && e.name === 'AbortError')) addSystem('生成中断: ' + ((e && e.message) || e), { runId: rid, sid: s.id });
     } else if (e && e.name === 'AbortError') {
-      addSystem('已停止。', { runId: rid, task, msgLen: userEntry.msgLen, retry: true });
+      addSystem('已停止。', { runId: rid, task, msgLen: userEntry.msgLen, retry: true, sid: s.id });
     } else {
-      addSystem('agent 出错: ' + ((e && e.message) || String(e)), { runId: rid, task, msgLen: userEntry.msgLen, retry: true });
+      addSystem('agent 出错: ' + ((e && e.message) || String(e)), { runId: rid, task, msgLen: userEntry.msgLen, retry: true, sid: s.id });
     }
   } finally {
     progress.running = false;
-    if (progressNode.isConnected) renderProgress(progressNode, progress);
+    if (progressNode && progressNode.isConnected) renderProgress(progressNode, progress);
     saveSessions();
-    busy = false;
-    abortCtrl = null;
-    setBusyUI(false);
+    runState.delete(s.id);
+    updateBusyUI();
   }
 }
 
 async function regenerate(entry) {
-  if (busy) return;
+  if (isBusy()) return;
   const s = cur();
   const rid = entry.runId;
   const idx = s.entries.findIndex(e => e.t === 'user' && e.runId === rid);
@@ -1372,13 +1502,13 @@ async function regenerate(entry) {
   const pm = snapStore.get(s.id);
   const arr = pm && pm.get(rid);
   if (arr && arr.length) {
-    try { await workspace.restore(arr[0].files); }
+    try { await workspace.restore(arr[0].files, s.id); }
     catch (e) { addSystem('文件回退失败: ' + ((e && e.message) || e)); }
   }
   s.entries = s.entries.slice(0, idx + 1);
   s.messages = (s.messages || []).slice(0, user.msgLen || 0);
   saveSessions(); rebuild();
-  await startRun(entry.task, { userEntry: user, runId: rid });
+  await startRun(entry.task, { userEntry: user, runId: rid, session: s });
 }
 
 /* ---------- tools list ---------- */
@@ -1394,9 +1524,44 @@ $('btn-demo').onclick = () => startRun('演示：缓存写入 → 沙箱执行',
 });
 
 $('btn-send').onclick = () => {
-  if (busy) { if (abortCtrl) abortCtrl.abort(); return; }
+  const st = runState.get(cur().id);
+  if (st) { st.ctrl.abort(); return; }
   sendTask();
 };
+
+/* ---------- composer more-menu ---------- */
+function openSettingsTab(name) {
+  openSettings();
+  const tab = [...$('set-tabs').querySelectorAll('.tab')].find(b => b.dataset.panel === name);
+  if (tab) tab.click();
+}
+const composerMenu = $('composer-menu');
+function buildComposerMenu() {
+  composerMenu.innerHTML = '';
+  const add = (label, fn) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.onclick = () => { composerMenu.classList.remove('open'); try { fn(); } catch (e) { addSystem(String((e && e.message) || e)); } };
+    composerMenu.appendChild(b);
+  };
+  add('上传文件', () => $('ws-upload').click());
+  add('文件管理', () => openFiles());
+  add('代码编辑器', () => openEditor());
+  add('轻量运行器', () => openLab());
+  add('插件面板', () => openSettingsTab('plugins'));
+  add('更换模型', () => openSettingsTab('model'));
+  const sep = document.createElement('div'); sep.className = 'sep'; composerMenu.appendChild(sep);
+  add('设置', () => openSettings());
+}
+$('btn-more').onclick = (e) => {
+  e.stopPropagation();
+  if (!composerMenu.children.length) buildComposerMenu();
+  composerMenu.classList.toggle('open');
+};
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#composer-menu, #btn-more')) composerMenu.classList.remove('open');
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') composerMenu.classList.remove('open'); });
 
 async function sendTask() {
   let task = input.value.trim();
@@ -1426,7 +1591,7 @@ async function sendTask() {
   await startRun(task, { title: original });
 }
 input.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!busy) $('btn-send').click(); }
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!isBusy()) $('btn-send').click(); }
 });
 
 /* ---------- drawers / nav ---------- */
@@ -1693,18 +1858,20 @@ async function renderFiles() {
       const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = f.name + (f.kind === 'dir' ? '/' : ''); nm.title = f.path;
       if (f.kind === 'dir') {
         nm.onclick = () => { browseDir = f.path; renderPath(); renderFiles(); hidePreview($('file-preview')); };
+        const zip = document.createElement('button'); zip.textContent = '打包'; zip.title = '将该文件夹压缩下载'; zip.onclick = () => downloadFolder(f.path);
         const rn = document.createElement('button'); rn.textContent = '改名'; rn.onclick = () => renameFile(f.path);
         const rm = document.createElement('button'); rm.textContent = '删'; rm.onclick = () => removeFile(f.path, true);
-        d.append(nm, rn, rm);
+        d.append(nm, zip, rn, rm);
       } else {
         const ext = document.createElement('span'); ext.className = 'ext'; ext.textContent = (f.name.split('.').pop() || '').slice(0, 4);
         const sz = document.createElement('span'); sz.className = 'muted'; sz.textContent = humanSize(f.size);
         const ed = document.createElement('button'); ed.textContent = '编辑'; ed.onclick = () => { openEditor(); openInEditor(f.path); };
         const pv = document.createElement('button'); pv.textContent = '预览'; pv.onclick = () => previewFile(f.path);
+        const df = document.createElement('button'); df.textContent = 'Diff'; df.title = '与上一版本对比'; df.onclick = () => diffFile(f.path);
         const rn = document.createElement('button'); rn.textContent = '改名'; rn.onclick = () => renameFile(f.path);
         const dl = document.createElement('button'); dl.textContent = '下载'; dl.onclick = () => downloadFile(f.path);
         const rm = document.createElement('button'); rm.textContent = '删'; rm.onclick = () => removeFile(f.path);
-        d.append(nm, ext, sz, ed, pv, rn, dl, rm);
+        d.append(nm, ext, sz, ed, pv, df, rn, dl, rm);
       }
       box.appendChild(d);
     }
@@ -1746,6 +1913,72 @@ async function removeFile(name, isDir) {
 async function downloadFile(name) {
   try { const blob = await workspace.file(name, viewScope); downloadBlob(blob, name.split('/').pop()); }
   catch (e) { addSystem('下载失败: ' + e.message); }
+}
+async function downloadFolder(path) {
+  try {
+    addSystem('正在打包 ' + (path || '整个工作区') + ' …');
+    const r = await workspace.zipDir(path || '', viewScope);
+    downloadBlob(r.blob, r.name);
+    addSystem('已打包 ' + r.files + ' 个文件 → ' + r.name);
+  } catch (e) { addSystem('打包失败: ' + ((e && e.message) || e)); }
+}
+$('ws-zip').onclick = () => downloadFolder(browseDir);
+
+function lineDiff(a, b) {
+  const A = a.split('\n'), B = b.split('\n');
+  if (A.length > 700 || B.length > 700) {
+    return [{ t: 'info', text: '文件较大（超过 700 行），未逐行对比。' }];
+  }
+  const n = A.length, m = B.length;
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const out = [];
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (A[i] === B[j]) { out.push({ t: 'ctx', text: A[i] }); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) { out.push({ t: 'del', text: A[i] }); i++; }
+    else { out.push({ t: 'add', text: B[j] }); j++; }
+  }
+  while (i < n) out.push({ t: 'del', text: A[i++] });
+  while (j < m) out.push({ t: 'add', text: B[j++] });
+  return out;
+}
+async function diffFile(name) {
+  const el = $('file-preview');
+  hidePreview(el);
+  let text;
+  try { text = (await workspace.read(name, viewScope)).text; }
+  catch (e) { addSystem('读取失败: ' + ((e && e.message) || e)); return; }
+  const oldText = workspace.lastVersion(name, viewScope);
+  el.classList.add('show');
+  if (oldText === null || oldText === undefined) {
+    el.innerHTML = '<div class="diff d-info">没有可对比的历史版本：该文件在当前页面会话中还未被覆盖写入过。</div>';
+    return;
+  }
+  if (oldText === text) {
+    el.innerHTML = '<div class="diff d-info">与上一版本完全一致，没有差异。</div>';
+    return;
+  }
+  const box = document.createElement('div');
+  box.className = 'diff';
+  let added = 0, removed = 0;
+  for (const r of lineDiff(oldText, text)) {
+    const line = document.createElement('div');
+    line.className = 'd-' + r.t;
+    line.textContent = (r.t === 'add' ? '+ ' : r.t === 'del' ? '- ' : r.t === 'info' ? '' : '  ') + r.text;
+    if (r.t === 'add') added++;
+    if (r.t === 'del') removed++;
+    box.appendChild(line);
+  }
+  const head = document.createElement('div');
+  head.className = 'd-info';
+  head.textContent = '对比 ' + name + ' · +' + added + ' / -' + removed;
+  el.appendChild(head);
+  el.appendChild(box);
 }
 
 function hidePreview(el) { el.classList.remove('show'); el.innerHTML = ''; }
@@ -2207,6 +2440,7 @@ function renderPlugins() {
         if (!confirm('删除插件 ' + p.name + '？其插件存储也会清除。')) return;
         if (pluginRunning && pluginRunning.id === p.id) stopPlugin();
         await plugins.deletePlugin(p.id);
+        removePluginHostButtonsOf(p.id);
         renderPlugins();
         addSystem('已删除插件 ' + p.name + '。');
       };
@@ -2216,6 +2450,34 @@ function renderPlugins() {
     box.appendChild(d);
   }
 }
+
+/* ---------- plugin host UI (topbar buttons / floating window) ---------- */
+let pluginBtnSeq = 0;
+const pluginButtons = new Map();
+function addPluginHostButton(p, o = {}) {
+  const id = 'pb' + (++pluginBtnSeq);
+  const b = document.createElement('button');
+  b.className = 'icon';
+  b.textContent = String(o.label || p.name).slice(0, 12);
+  b.title = String(o.title || ('打开 ' + p.name));
+  b.onclick = () => runPlugin(p, false);
+  $('plugin-buttons').appendChild(b);
+  pluginButtons.set(id, { btn: b, pluginId: p.id });
+  return id;
+}
+function removePluginHostButton(id) {
+  const rec = pluginButtons.get(id);
+  if (rec) { try { rec.btn.remove(); } catch (e) {} pluginButtons.delete(id); }
+}
+function removePluginHostButtonsOf(pluginId) {
+  for (const [id, rec] of [...pluginButtons]) if (rec.pluginId === pluginId) removePluginHostButton(id);
+}
+function setPluginFloat(on) {
+  const pr = $('plugin-run');
+  pr.classList.toggle('floating', !!on);
+  $('plugin-float').textContent = on ? '停靠' : '悬浮';
+}
+$('plugin-float').onclick = () => setPluginFloat(!$('plugin-run').classList.contains('floating'));
 
 async function runPlugin(p, trial) {
   stopPlugin();
@@ -2229,6 +2491,7 @@ async function runPlugin(p, trial) {
   if (trial) { timerEl.style.display = ''; timerEl.textContent = '试用 ' + seconds + 's'; }
   else { timerEl.style.display = 'none'; }
   pluginRunning = p;
+  setPluginFloat(false);
   show($('plugin-run'));
   frame.srcdoc = plugins.buildPluginDocument(html, p, { trial });
   try {
@@ -2236,7 +2499,12 @@ async function runPlugin(p, trial) {
       trial,
       onNotify: (t) => addSystem('[' + p.name + '] ' + t),
       onPrompt: (t) => { closeAll(); input.value = t; input.focus(); },
-      onClose: () => closeAll()
+      onClose: () => closeAll(),
+      onFloat: () => setPluginFloat(true),
+      onDock: () => setPluginFloat(false),
+      onAddButton: (o) => addPluginHostButton(p, o),
+      onRemoveButton: (id) => removePluginHostButton(id),
+      onToast: (t) => addSystem('[' + p.name + '] ' + t)
     });
   } catch (e) {
     addSystem('插件启动失败: ' + ((e && e.message) || e));

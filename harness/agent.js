@@ -1,6 +1,7 @@
 // Minimal Agent Harness draft.
 // Two-tier execution: cache/workspace tools run directly; sandbox tools lazily boot the VM.
 import { vm } from './vm-main.js?v=19';
+import { zipStore } from './zip.js?v=19';
 
 // --- Tier 0: browser workspace (OPFS) ---------------------------------------
 // Every conversation owns an isolated directory: agent-workspace/<sessionId>/
@@ -11,6 +12,9 @@ const cleanScope = (id) => String(id || 'default').replace(/[^A-Za-z0-9_-]/g, '_
 
 let scopeId = 'default';
 let migrated = false;
+
+// Previous text content per file, captured on overwrite, for diff viewing.
+const lastVersions = new Map(); // `${sid}:${path}` -> text
 
 const rootOf = async (create = true) => {
   if (!navigator.storage || !navigator.storage.getDirectory) {
@@ -102,11 +106,20 @@ export const workspace = {
     if (!parts.length) throw new Error('缺少文件名');
     const base = parts.pop();
     const d = await dirForPath(parts, sid, true);
+    const norm = partsOf(name).join('/');
+    try {
+      const old = await d.getFileHandle(base);
+      lastVersions.set(cleanScope(sid || scopeId) + ':' + norm, await (await old.getFile()).text());
+    } catch (e) { /* new file, nothing to diff */ }
     const f = await d.getFileHandle(base, { create: true });
     const w = await f.createWritable();
     await w.write(text);
     await w.close();
-    return { name: partsOf(name).join('/'), bytes: text.length };
+    return { name: norm, bytes: text.length };
+  },
+  lastVersion(name, sid) {
+    const key = cleanScope(sid || scopeId) + ':' + partsOf(name).join('/');
+    return lastVersions.has(key) ? lastVersions.get(key) : null;
   },
   async writeBlob(name, blob, sid) {
     const parts = partsOf(name);
@@ -202,8 +215,8 @@ export const workspace = {
     return { ok: true, name: dst.join('/'), from: src.join('/') };
   },
   // Full snapshot of the workspace (binary safe). Used for step-level undo.
-  async snapshot() {
-    const d = await this._dir();
+  async snapshot(sid) {
+    const d = await this._dir(true, sid);
     const out = [];
     const walk = async (handle, prefix) => {
       for await (const [n, h] of handle.entries()) {
@@ -219,8 +232,8 @@ export const workspace = {
     await walk(d, '');
     return out;
   },
-  async restore(files) {
-    const d = await this._dir();
+  async restore(files, sid) {
+    const d = await this._dir(true, sid);
     const drop = [];
     for await (const [n] of d.entries()) drop.push(n);
     for (const n of drop) {
@@ -228,12 +241,26 @@ export const workspace = {
     }
     const norm = (files || []).map(f => ({ path: f.path || f.name, kind: f.kind || 'file', data: f.data }));
     for (const f of norm.filter(x => x.kind === 'dir').sort((a, b) => a.path.length - b.path.length)) {
-      await dirForPath(partsOf(f.path), scopeId, true);
+      await dirForPath(partsOf(f.path), sid, true);
     }
     for (const f of norm.filter(x => x.kind === 'file')) {
-      await writeBlobAt(partsOf(f.path), scopeId, new Blob([f.data]));
+      await writeBlobAt(partsOf(f.path), sid, new Blob([f.data]));
     }
     return { restored: norm.length };
+  },
+  // Zip a folder (recursively) and return a downloadable blob.
+  async zipDir(dir = '', sid) {
+    const items = await this.listAll(dir, sid);
+    const prefix = partsOf(dir).join('/');
+    const entries = {};
+    for (const it of items) {
+      if (it.kind !== 'file') continue;
+      const blob = await this.file(it.path, sid);
+      const rel = prefix && it.path.startsWith(prefix + '/') ? it.path.slice(prefix.length + 1) : it.path;
+      entries[rel] = new Uint8Array(await blob.arrayBuffer());
+    }
+    const base = partsOf(dir).pop() || cleanScope(sid || scopeId);
+    return { name: base + '.zip', blob: zipStore(entries), files: Object.keys(entries).length };
   }
 };
 
@@ -255,14 +282,14 @@ export const sandbox = {
     const r = await vm.execCapture('ls -la /data 2>&1');
     return { exit: r.status, output: r.output || '' };
   },
-  async hydrate(name) {
-    const { text } = await workspace.read(name);
+  async hydrate(name, sid) {
+    const { text } = await workspace.read(name, sid);
     await this.ensure();
     const base = name.split('/').pop();
     await vm.hydrate(base, text);
     return { name: base, bytes: text.length };
   },
-  async pull(name) {
+  async pull(name, sid) {
     await this.ensure();
     const safe = String(name).replace(/[^A-Za-z0-9._\/-]/g, '');
     const r = await vm.execCapture('base64 /data/' + "'" + safe + "'" + ' 2>/dev/null | tr -d "\\n"');
@@ -272,7 +299,7 @@ export const sandbox = {
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     const blob = new Blob([bytes]);
-    await workspace.writeBlob(safe.split('/').pop(), blob);
+    await workspace.writeBlob(safe.split('/').pop(), blob, sid);
     return { name: safe.split('/').pop(), bytes: blob.size };
   }
 };
@@ -286,37 +313,37 @@ export const tools = {
     requiresSandbox: false,
     description: 'Write a text file into the browser workspace. Paths may contain folders, e.g. src/app.js.',
     parameters: obj({ name: S('file path'), text: S('file content') }, ['name', 'text']),
-    run: a => workspace.write(a.name, a.text)
+    run: a => workspace.write(a.name, a.text, a.__scope)
   },
   'fs.read': {
     requiresSandbox: false,
     description: 'Read a text file from the browser workspace.',
     parameters: obj({ name: S('file path') }, ['name']),
-    run: a => workspace.read(a.name)
+    run: a => workspace.read(a.name, a.__scope)
   },
   'fs.list': {
     requiresSandbox: false,
     description: 'List files and folders in the browser workspace. Pass an optional folder path.',
     parameters: obj({ dir: S('folder path (optional)') }),
-    run: a => workspace.list(a.dir || '')
+    run: a => workspace.list(a.dir || '', a.__scope)
   },
   'fs.mkdir': {
     requiresSandbox: false,
     description: 'Create a folder (including parents) in the browser workspace.',
     parameters: obj({ dir: S('folder path') }, ['dir']),
-    run: a => workspace.mkdir(a.dir)
+    run: a => workspace.mkdir(a.dir, a.__scope)
   },
   'fs.delete': {
     requiresSandbox: false,
     description: 'Delete a file or folder (recursively) from the browser workspace.',
     parameters: obj({ name: S('file or folder path') }, ['name']),
-    run: a => workspace.remove(a.name)
+    run: a => workspace.remove(a.name, a.__scope)
   },
   'sandbox.hydrate': {
     requiresSandbox: true,
     description: 'Copy a workspace file into the Linux sandbox under /data (boots the sandbox if needed).',
     parameters: obj({ name: S('file name') }, ['name']),
-    run: a => sandbox.hydrate(a.name)
+    run: a => sandbox.hydrate(a.name, a.__scope)
   },
   'sandbox.exec': {
     requiresSandbox: true,
@@ -334,8 +361,9 @@ export const tools = {
 
 // --- Loop -------------------------------------------------------------------
 export class Harness {
-  constructor({ model, maxSteps = 8, onEvent = () => {}, history = [], approve = null, signal = null, onStep = null }) {
+  constructor({ model, maxSteps = 8, onEvent = () => {}, history = [], approve = null, signal = null, onStep = null, scope = null }) {
     this.model = model;
+    this.scope = scope;
     this.maxSteps = maxSteps;
     this.onEvent = onEvent;
     this.history = history;
@@ -390,7 +418,11 @@ export class Harness {
         result = { denied: true, message: '用户拒绝了本次工具调用' };
         this.onEvent({ type: 'tool-denied', tool: action.tool });
       } else {
-        try { result = await tool.run(action.args || {}, this.signal); }
+        try {
+          const runArgs = { ...(action.args || {}) };
+          if (this.scope) runArgs.__scope = this.scope;
+          result = await tool.run(runArgs, this.signal);
+        }
         catch (e) { result = { error: (e && e.message) || String(e) }; }
         stats.toolCalls++;
         this.onEvent({ type: 'tool-end', tool: action.tool, result });
