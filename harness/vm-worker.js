@@ -2,6 +2,9 @@
 // Verified constraints: dedicated workers inherit cross-origin isolation on GitHub Pages;
 // service workers do NOT intercept worker requests, so assets must be CORS/CORP-enabled.
 
+// CheerpX's public build touches `window` during startup; shim it inside the worker.
+if (typeof window === 'undefined') globalThis.window = globalThis;
+
 const IMAGE = 'wss://disks.webvm.io/buster_image_large_26_05_2026.ext2';
 const CX_URL = 'https://cdn.jsdelivr.net/npm/@leaningtech/cheerpx/+esm';
 
@@ -83,6 +86,7 @@ self.onmessage = async (e) => {
       });
     }
   } catch (err) {
+    post({ type: 'status', value: 'DEGRADED' });
     post({ type: 'error', message: (err && err.message) || String(err) });
   }
 };
