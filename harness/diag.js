@@ -1,11 +1,11 @@
 // On-page diagnostics: captures console/errors and checks external dependencies.
 // Needed because the test device has no DevTools.
-import { CX_URL, IMAGE_URL } from './config.js';
+import { CX_URL, CX_ORIGIN, IMAGE_URL } from './config.js';
 
 const DEPS = [
   { name: 'CheerpX JS (jsdelivr)', url: CX_URL, kind: 'http' },
   { name: '磁盘镜像 (wss)', url: IMAGE_URL, kind: 'ws' },
-  { name: 'CheerpX 引擎域 (cxrtnc)', url: 'https://cxrtnc.leaningtech.com/', kind: 'reach' }
+  { name: 'CheerpX 引擎域 (' + new URL(CX_ORIGIN).host + ')', url: CX_ORIGIN + '/', kind: 'reach' }
 ];
 
 async function checkHttp(url, timeout = 8000) {

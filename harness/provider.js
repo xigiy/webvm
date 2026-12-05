@@ -1,0 +1,104 @@
+// Model provider abstraction.
+// The harness loop only needs provider.next(messages) -> { type:'tool'|'final', ... }.
+// This adapter speaks OpenAI-compatible Chat Completions with function calling.
+// If your provider blocks browser CORS, route it through a proxy first.
+
+const TOOL_SPECS = [
+  {
+    type: 'function',
+    function: {
+      name: 'fs_write',
+      description: 'Write a text file into the browser workspace (OPFS).',
+      parameters: { type: 'object', properties: { name: { type: 'string' }, text: { type: 'string' } }, required: ['name', 'text'] }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'fs_read',
+      description: 'Read a text file from the browser workspace.',
+      parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'fs_list',
+      description: 'List files in the browser workspace.',
+      parameters: { type: 'object', properties: {} }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'sandbox_hydrate',
+      description: 'Copy a workspace file into the Linux sandbox under /data (boots the sandbox if needed).',
+      parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'sandbox_exec',
+      description: 'Run a shell command inside the Linux sandbox and return its exit code.',
+      parameters: { type: 'object', properties: { cmd: { type: 'string' } }, required: ['cmd'] }
+    }
+  }
+];
+
+export class OpenAIProvider {
+  constructor({ baseUrl, apiKey, model, system }) {
+    this.baseUrl = (baseUrl || '').replace(/\/$/, '');
+    this.apiKey = apiKey || '';
+    this.model = model || 'gpt-4o-mini';
+    this.system = system || 'You are a coding agent. Inspect and modify the workspace with the provided tools. Keep replies short.';
+  }
+
+  toOpenAI(messages) {
+    return messages.map(m => {
+      if (m.role === 'assistant' && m.toolCall) {
+        return {
+          role: 'assistant',
+          content: null,
+          tool_calls: [{
+            id: m.toolCall.id,
+            type: 'function',
+            function: { name: m.toolCall.name.replace('.', '_'), arguments: JSON.stringify(m.toolCall.args || {}) }
+          }]
+        };
+      }
+      if (m.role === 'tool') {
+        return { role: 'tool', tool_call_id: m.tool_call_id, content: m.content };
+      }
+      return { role: m.role, content: m.content };
+    });
+  }
+
+  async next(messages) {
+    const body = {
+      model: this.model,
+      messages: [{ role: 'system', content: this.system }, ...this.toOpenAI(messages)],
+      tools: TOOL_SPECS,
+      tool_choice: 'auto'
+    };
+    const r = await fetch(this.baseUrl + '/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + this.apiKey },
+      body: JSON.stringify(body)
+    });
+    if (!r.ok) throw new Error('model HTTP ' + r.status + ': ' + (await r.text()).slice(0, 300));
+    const j = await r.json();
+    const msg = j.choices && j.choices[0] && j.choices[0].message;
+    if (!msg) throw new Error('model returned no message');
+    if (msg.tool_calls && msg.tool_calls.length) {
+      const tc = msg.tool_calls[0];
+      return {
+        type: 'tool',
+        tool: tc.function.name.replace('_', '.'),
+        args: JSON.parse(tc.function.arguments || '{}'),
+        callId: tc.id
+      };
+    }
+    return { type: 'final', content: msg.content || '' };
+  }
+}

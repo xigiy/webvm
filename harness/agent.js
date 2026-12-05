@@ -77,12 +77,14 @@ export class Harness {
         messages.push({ role: 'tool', name: action.tool, content: 'unknown tool' });
         continue;
       }
+      const callId = action.callId || ('call_' + i);
       this.onEvent({ type: 'tool-start', tool: action.tool, args: action.args, requiresSandbox: tool.requiresSandbox });
+      messages.push({ role: 'assistant', toolCall: { id: callId, name: action.tool, args: action.args || {} } });
       let result;
       try { result = await tool.run(action.args || {}); }
       catch (e) { result = { error: (e && e.message) || String(e) }; }
       this.onEvent({ type: 'tool-end', tool: action.tool, result });
-      messages.push({ role: 'tool', name: action.tool, content: JSON.stringify(result) });
+      messages.push({ role: 'tool', tool_call_id: callId, name: action.tool, content: JSON.stringify(result) });
     }
     return { done: false, result: '(max steps)' };
   }

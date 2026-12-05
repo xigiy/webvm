@@ -20,11 +20,18 @@
   <button id="btn-run">运行 Agent（脚本化，无需 API Key）</button>
   <button id="btn-list">列出缓存文件 (OPFS)</button>
 </div>
+<div style="margin:6px 0">
+  <input id="m-base" placeholder="https://api.openai.com/v1" size="30">
+  <input id="m-key" placeholder="API Key" type="password" size="24">
+  <input id="m-model" placeholder="model" value="gpt-4o-mini" size="14">
+  <button id="btn-real">运行真实 Agent</button>
+</div>
 <pre id="log"></pre>
 <h2>浏览器日志 / 依赖自检</h2>
 <div id="diag"></div>
 <script type="module">
 import { Harness, ScriptedModel, scriptedPlan, tools, workspace, sandbox } from './agent.js';
+import { OpenAIProvider } from './provider.js';
 import { vm } from './vm-main.js';
 import { initDiagnostics } from './diag.js';
 
@@ -55,17 +62,28 @@ vm.hooks.error = m => log('[vm-error] ' + m);
   log('tools: ' + Object.keys(tools).map(k => k + (tools[k].requiresSandbox ? '(sandbox)' : '')).join(', '));
 })();
 
-document.getElementById('btn-run').onclick = async () => {
+async function runAgent(model, task) {
   log('=== agent run start ===');
   const h = new Harness({
-    model: new ScriptedModel(scriptedPlan()),
+    model,
     onEvent: e => {
       if (e.type === 'tool-start') log('-> ' + e.tool + ' ' + JSON.stringify(e.args) + (e.requiresSandbox ? '  [needs sandbox]' : '  [cache]'));
       else log('<- ' + e.tool + ' ' + JSON.stringify(e.result));
     }
   });
-  const r = await h.run('写一个文件，然后在沙箱里读出来');
+  const r = await h.run(task);
   log('=== agent result: ' + r.result + ' ===');
+}
+
+document.getElementById('btn-run').onclick = () =>
+  runAgent(new ScriptedModel(scriptedPlan()), '写一个文件，然后在沙箱里读出来').catch(e => log('[agent-error] ' + e.message));
+
+document.getElementById('btn-real').onclick = () => {
+  const baseUrl = document.getElementById('m-base').value.trim();
+  const apiKey = document.getElementById('m-key').value.trim();
+  const model = document.getElementById('m-model').value.trim();
+  if (!baseUrl || !apiKey) { log('[agent-error] 需要 baseUrl 和 API Key'); return; }
+  runAgent(new OpenAIProvider({ baseUrl, apiKey, model }), '在缓存里写一个 hello.txt，然后放进沙箱并用 cat 读出来').catch(e => log('[agent-error] ' + e.message));
 };
 
 document.getElementById('btn-list').onclick = async () => {

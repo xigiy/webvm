@@ -33,6 +33,7 @@ export default defineConfig({
 				{ src: 'harness/config.js', dest: 'harness' },
 				{ src: 'harness/diag.js', dest: 'harness' },
 				{ src: 'harness/agent.js', dest: 'harness' },
+				{ src: 'harness/provider.js', dest: 'harness' },
 				{ src: 'harness/vm-worker.js', dest: 'harness' },
 				{ src: 'harness/vm-main.js', dest: 'harness' },
 				{ src: 'login.html', dest: '' },
