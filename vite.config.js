@@ -46,6 +46,7 @@ export default defineConfig({
 				{ src: 'harness/context-index.js', dest: 'harness' },
 				{ src: 'harness/browserpod.js', dest: 'harness' },
 				{ src: 'harness/browser-tools.js', dest: 'harness' },
+				{ src: 'harness/fallback.js', dest: 'harness' },
 				{ src: 'harness/offline-sw.js', dest: 'harness' },
 				{ src: 'harness/vendor/', dest: 'harness' },
 				{ src: 'harness/vm-worker.js', dest: 'harness' },
