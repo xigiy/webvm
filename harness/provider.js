@@ -2,6 +2,19 @@
 // The harness loop only needs provider.next(messages, tools, signal) -> { type:'tool'|'final', ... }.
 // This adapter speaks OpenAI-compatible Chat Completions with function calling.
 // If your provider blocks browser CORS, route it through a proxy first.
+//
+// ---- Provider interface (unified) -------------------------------------------
+// Every provider conforms to:
+//   {
+//     kind: 'byok' | 'fallback' | 'local',   // where the model comes from
+//     listModels(signal) -> Promise<string[]>,
+//     streamChat(messages, signal) -> action  // alias of next(); streaming aware
+//   }
+// `next(messages, tools, signal, onDelta)` remains the harness-facing method:
+//   -> { type:'tool', tool, args, callId, thinking, usage }
+//   -> { type:'final', content, thinking, usage }
+// BYOK = bring-your-own-key (OpenAIProvider). Fallback = free Kilo gateway.
+// Local = future on-device provider (kind reserved).
 
 export const DEFAULT_SYSTEM = [
   'You are a capable coding agent running in a browser with a Linux sandbox and a persistent workspace.',
@@ -10,7 +23,10 @@ export const DEFAULT_SYSTEM = [
 ].join(' ');
 
 export class OpenAIProvider {
-  constructor({ baseUrl, apiKey, model, system, reasoningEffort, stream = true, headers = {}, temperature, topP, maxTokens, extraBody = null }) {
+  constructor({ baseUrl, apiKey, model, system, reasoningEffort, stream = true, headers = {}, temperature, topP, maxTokens, extraBody = null, kind = 'byok', timeoutMs = 0 }) {
+    this.kind = kind;
+    this.timeoutMs = timeoutMs || 0;
+    this.retryOnError = true; // BYOK keeps its retry behavior; fallback disables it
     this.baseUrl = normalize(baseUrl);
     this.apiKey = apiKey || '';
     this.model = model || 'gpt-4o-mini';
@@ -30,9 +46,39 @@ export class OpenAIProvider {
     return h;
   }
 
-  async listModels() {
-    const r = await fetch(this.baseUrl + '/models', { headers: this._headers() });
-    if (!r.ok) throw new Error('模型接口 ' + r.status + ': ' + errorMessage(await r.text()));
+  // Fetch with an optional per-request timeout. Returns the Response; callers
+  // must still check .ok. CORS/network failures are tagged for UI messaging.
+  async _fetch(url, init, signal) {
+    let timer = null;
+    let ctrl = signal;
+    if (this.timeoutMs > 0 && typeof AbortController !== 'undefined') {
+      ctrl = new AbortController();
+      timer = setTimeout(() => ctrl.abort(), this.timeoutMs);
+      if (signal) {
+        if (signal.aborted) ctrl.abort();
+        else signal.addEventListener('abort', () => ctrl.abort(), { once: true });
+      }
+    }
+    try {
+      return await fetch(url, { ...init, signal: ctrl ? ctrl.signal : undefined });
+    } catch (e) {
+      const netErr = new Error('无法连接模型服务：' + ((e && e.message) || String(e)));
+      netErr.isNetwork = true;
+      netErr.isCors = /Failed to fetch|NetworkError|load failed|cors/i.test(String(e && e.message));
+      throw netErr;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  // Unified streamChat alias required by the Provider interface.
+  streamChat(messages, signal) {
+    return this.next(messages, {}, signal);
+  }
+
+  async listModels(signal) {
+    const r = await this._fetch(this.baseUrl + '/models', { headers: this._headers() }, signal);
+    if (!r.ok) throw httpError(r.status, await r.text());
     const j = await r.json();
     return (j.data || []).map(x => x.id);
   }
@@ -85,35 +131,29 @@ export class OpenAIProvider {
 
   async _plain(body, names, signal) {
     for (let attempt = 0; ; attempt++) {
-      const r = await fetch(this.baseUrl + '/chat/completions', {
+      const r = await this._fetch(this.baseUrl + '/chat/completions', {
         method: 'POST',
         headers: this._headers({ 'content-type': 'application/json' }),
-        body: JSON.stringify(body),
-        signal
-      });
+        body: JSON.stringify(body)
+      }, signal);
       if (r.ok) return parseMessage(await r.json(), names);
       const text = await r.text();
-      if (attempt < 2 && (r.status === 429 || r.status >= 500)) {
+      const err = httpError(r.status, text, r);
+      if (this.retryOnError && attempt < 2 && (r.status === 429 || r.status >= 500)) {
         await new Promise(res => setTimeout(res, 1200 * (attempt + 1)));
         continue;
       }
-      throw new Error('模型接口 ' + r.status + ': ' + errorMessage(text));
+      throw err;
     }
   }
 
   async _stream(body, names, signal, onDelta) {
-    const r = await fetch(this.baseUrl + '/chat/completions', {
+    const r = await this._fetch(this.baseUrl + '/chat/completions', {
       method: 'POST',
       headers: this._headers({ 'content-type': 'application/json' }),
-      body: JSON.stringify({ ...body, stream: true, stream_options: { include_usage: true } }),
-      signal
-    });
-    if (!r.ok) {
-      const text = await r.text();
-      const err = new Error('模型接口 ' + r.status + ': ' + errorMessage(text));
-      err.status = r.status;
-      throw err;
-    }
+      body: JSON.stringify({ ...body, stream: true, stream_options: { include_usage: true } })
+    }, signal);
+    if (!r.ok) throw httpError(r.status, await r.text(), r);
     if (!r.body) throw new Error('当前环境不支持流式响应');
     const ctype = r.headers.get('content-type') || '';
     if (!ctype.includes('text/event-stream')) {
@@ -261,4 +301,15 @@ function errorMessage(t) {
     m = (j.error && (j.error.message || j.error.code)) || j.message || t;
   } catch (e) {}
   return String(m).slice(0, 300);
+}
+
+// Build an error carrying status / Retry-After so the UI can react (e.g. 429).
+function httpError(status, text, response) {
+  const err = new Error('模型接口 ' + status + ': ' + errorMessage(text));
+  err.status = status;
+  if (response && typeof response.headers !== 'undefined') {
+    const ra = response.headers.get && response.headers.get('retry-after');
+    if (ra) err.retryAfter = ra;
+  }
+  return err;
 }
