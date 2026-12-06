@@ -118,6 +118,51 @@
   .ref-row .p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px ui-monospace, Menlo, monospace; }
   .ref-row .s { flex: 0 0 auto; font-size: 11px; color: var(--muted); }
   .ref-empty { padding: 14px 8px; color: var(--muted); font-size: 12px; text-align: center; }
+
+  /* ---------- sub-agent workbench ---------- */
+  .sa-panel { position: fixed; top: 0; right: 0; width: 420px; max-width: 100vw; height: 100dvh; background: var(--panel); border-left: 1px solid var(--line-2); z-index: 45; transform: translateX(102%); transition: transform .22s ease; display: flex; flex-direction: column; }
+  .sa-panel.open { transform: none; }
+  .sa-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
+  .sa-head b { font-size: 13px; }
+  .sa-count { font-size: 11px; color: var(--muted); }
+  .sa-body { flex: 1; overflow: auto; padding: 12px; display: grid; gap: 12px; align-content: start; }
+  .sa-empty { color: var(--muted); font-size: 12px; text-align: center; padding: 24px 8px; }
+  .sa-card { border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); overflow: hidden; }
+  .sa-task { background: #12251f; border-bottom: 1px solid #1f3b33; padding: 11px 12px; }
+  .sa-title { font-size: 13px; font-weight: 600; line-height: 1.45; word-break: break-word; }
+  .sa-task-more > summary { list-style: none; cursor: pointer; }
+  .sa-task-more > summary::-webkit-details-marker { display: none; }
+  .sa-task-more > summary::after { content: '  展示更多'; color: var(--muted); font-size: 11px; font-weight: 400; }
+  .sa-task-more[open] > summary::after { content: '  收起'; }
+  .sa-task-full { margin-top: 7px; white-space: pre-wrap; font-size: 12px; color: #b9c5da; max-height: 180px; overflow: auto; }
+  .sa-meta { margin-top: 5px; font-size: 11px; color: var(--muted); }
+  .sa-sec { padding: 10px 12px; border-top: 1px solid var(--line); }
+  .sa-sec > summary { cursor: pointer; color: var(--muted); font-size: 12px; list-style: none; }
+  .sa-sec > summary::-webkit-details-marker { display: none; }
+  .sa-sec > summary::before { content: '▸ '; }
+  .sa-sec[open] > summary::before { content: '▾ '; }
+  .sa-steps { display: grid; gap: 8px; margin-top: 8px; }
+  .sa-step { border-left: 2px solid #2a3a4a; padding-left: 9px; }
+  .sa-step-h { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+  .sa-step-h b { font-weight: 600; }
+  .sa-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex: 0 0 7px; }
+  .sa-dot.run { background: var(--amber); animation: saPulse 1s infinite; }
+  @keyframes saPulse { 50% { opacity: .3; } }
+  .sa-tool { margin-top: 5px; font-size: 11.5px; color: #b9c5da; border: 1px solid var(--line); border-radius: 7px; padding: 5px 7px; background: #0d1219; }
+  .sa-tool .sa-args { color: var(--muted); }
+  .sa-tool pre { margin: 5px 0 0; max-height: 120px; overflow: auto; white-space: pre-wrap; font: 11px/1.5 ui-monospace, Menlo, monospace; color: #9fb0c9; }
+  .sa-think-body { margin-top: 6px; white-space: pre-wrap; font-size: 12px; color: #9fb0c9; max-height: 180px; overflow: auto; }
+  .sa-result { margin-top: 4px; white-space: pre-wrap; font-size: 12.5px; color: var(--text); max-height: 260px; overflow: auto; }
+  .sa-foot { padding: 10px 12px; border-top: 1px solid var(--line); }
+  .sa-foot button { width: 100%; height: 34px; border-radius: 9px; }
+  @media (min-width: 1100px) {
+    .shell { transition: padding-right .22s ease; }
+    body.sa-open .shell { padding-right: 420px; }
+  }
+  @media (max-width: 899px) {
+    .sa-panel { top: auto; bottom: 0; left: 0; right: 0; width: 100%; height: min(72dvh, 620px); border-left: 0; border-top: 1px solid var(--line-2); border-radius: 16px 16px 0 0; transform: translateY(102%); }
+    .sa-panel.open { transform: none; }
+  }
   .mc-head { display: flex; align-items: center; gap: 8px; }
   .mc-head h3 { flex: 1; margin: 0; }
   .mc-providers { display: grid; gap: 8px; margin: 8px 0 10px; }
@@ -377,10 +422,10 @@
 
   /* ---------- responsive ---------- */
   @media (max-width: 899px) {
-    .shell { display: block; }
+    .shell { display: flex; flex-direction: column; height: 100dvh; }
     .sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: 84vw; max-width: 320px; transform: translateX(-102%); transition: transform .22s ease; box-shadow: 18px 0 40px rgba(0,0,0,.4); z-index: 46; }
     .sidebar.open { transform: none; }
-    main { height: calc(100dvh - 58px); }
+    main { flex: 1; height: auto; min-height: 0; }
     .mobile-only { display: inline-flex; }
     .desk-only { display: none !important; }
     .topbar { padding: 8px 10px; }
@@ -388,7 +433,7 @@
     .composer { padding: 8px 10px 10px; }
     .drawer, .drawer.wide { width: 100vw; max-width: 100vw; border-left: 0; }
     .term { height: 52vh; bottom: 58px; }
-    .bottom-nav { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; height: 58px; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 35; }
+    .bottom-nav { display: grid; grid-template-columns: repeat(5, 1fr); position: static; flex: 0 0 auto; height: 58px; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 35; }
     .bottom-nav button { border: 0; background: transparent; border-radius: 0; color: var(--muted); font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0; }
     .bottom-nav button span.ico { font-size: 16px; line-height: 1; }
     .bottom-nav button.active { color: var(--accent); }
@@ -457,6 +502,7 @@
       <span class="pill desk-only" id="s-coi">coi: ?</span>
       <span class="grow"></span>
       <span id="plugin-buttons" style="display:flex;gap:6px"></span>
+      <button id="btn-sa" class="icon desk-only" hidden>工作台</button>
       <button id="btn-demo" class="icon desk-only">演示</button>
       <button id="btn-files" class="icon desk-only">文件</button>
       <button id="btn-editor" class="icon desk-only">编辑器</button>
@@ -504,17 +550,28 @@
       </div>
     </div>
   </main>
+  <nav class="bottom-nav" id="bottom-nav">
+    <button data-nav="conv"><span class="ico">☰</span>对话</button>
+    <button data-nav="files"><span class="ico">▤</span>文件</button>
+    <button data-nav="editor"><span class="ico">✎</span>编辑</button>
+    <button data-nav="term"><span class="ico">›_</span>终端</button>
+    <button data-nav="settings"><span class="ico">⚙</span>设置</button>
+  </nav>
 </div>
 
 <div class="overlay" id="overlay"></div>
 
-<nav class="bottom-nav" id="bottom-nav">
-  <button data-nav="conv"><span class="ico">☰</span>对话</button>
-  <button data-nav="files"><span class="ico">▤</span>文件</button>
-  <button data-nav="editor"><span class="ico">✎</span>编辑</button>
-  <button data-nav="term"><span class="ico">›_</span>终端</button>
-  <button data-nav="settings"><span class="ico">⚙</span>设置</button>
-</nav>
+<aside class="sa-panel" id="sa-panel" aria-label="子代理工作台">
+  <div class="sa-head">
+    <b>子代理工作台</b>
+    <span class="sa-count" id="sa-count"></span>
+    <span class="grow"></span>
+    <button id="sa-close" class="icon" title="关闭">×</button>
+  </div>
+  <div class="sa-body" id="sa-body">
+    <div class="sa-empty" id="sa-empty">子代理运行时会在这里展示任务、思考与工具调用。</div>
+  </div>
+</aside>
 
 <aside class="drawer" id="files">
   <h2>文件 <button id="files-close" class="icon">关闭</button></h2>
@@ -1126,16 +1183,27 @@ const subagentTool = {
   },
   run: async (a, signal) => {
     if (!models.hasUsableModel()) return { error: '未配置模型接口' };
+    const task = String(a.task || '');
+    const saId = saBegin(task, a.role);
     const reg = {};
     for (const k of ['fs.read', 'fs.write', 'fs.list', 'fs.mkdir', 'fs.glob', 'fs.grep', 'fs.edit', 'fs.rename']) if (tools[k]) reg[k] = tools[k];
     const model = models.createProvider({
       system: (a.role ? String(a.role) + '\n\n' : '') + '你是一个专注的子代理。完成分配给你的子任务，最后用简短结论汇报。',
       stream: false
     });
-    const h = new Harness({ model, registry: reg, scope: a.__scope, signal, maxSteps: 5 });
-    const r = await h.run(String(a.task || ''));
-    addUsage(r.stats, a.__scope);
-    return { result: r.result, steps: r.stats && r.stats.steps };
+    try {
+      const h = new Harness({
+        model, registry: reg, scope: a.__scope, signal, maxSteps: 5,
+        onEvent: (e) => { try { saEvent(saId, e); } catch (err) {} }
+      });
+      const r = await h.run(task);
+      addUsage(r.stats, a.__scope);
+      saFinal(saId, r.result, r.messages, r.stats);
+      return { result: r.result, steps: r.stats && r.stats.steps };
+    } catch (e) {
+      saError(saId, e);
+      throw e;
+    }
   }
 };
 function applyCapabilityGates() {
@@ -1237,6 +1305,141 @@ applyCapabilityGates();
 
 /* ---------- model registry UI ---------- */
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- sub-agent workbench ---------- */
+let saSeq = 0;
+const saRuns = new Map();
+function saUpdateCount() {
+  const n = saRuns.size;
+  const btn = $('btn-sa');
+  if (btn) { btn.hidden = !n; btn.textContent = n ? '工作台 ' + n : '工作台'; }
+  const c = $('sa-count');
+  if (c) c.textContent = n ? n + ' 个子代理' : '';
+  const empty = $('sa-empty');
+  if (empty) empty.hidden = n > 0;
+}
+function openSAPanel() {
+  const p = $('sa-panel');
+  if (!p) return;
+  p.classList.add('open');
+  document.body.classList.add('sa-open');
+  saUpdateCount();
+}
+function closeSAPanel() {
+  const p = $('sa-panel');
+  if (p) p.classList.remove('open');
+  document.body.classList.remove('sa-open');
+}
+function saBegin(task, role) {
+  const id = 'sa' + (++saSeq);
+  const rec = { id, task: String(task || ''), role: String(role || ''), steps: [], result: '', messages: null, done: false, card: null };
+  const card = document.createElement('div');
+  card.className = 'sa-card';
+  card.innerHTML =
+    '<div class="sa-task"><details class="sa-task-more"><summary><span class="sa-title"></span></summary><div class="sa-task-full"></div></details><div class="sa-meta"></div></div>' +
+    '<details class="sa-sec sa-think"><summary>思考过程</summary><div class="sa-think-body"></div></details>' +
+    '<div class="sa-sec"><div class="sa-meta" style="margin-bottom:6px">执行过程</div><div class="sa-steps"></div></div>' +
+    '<div class="sa-sec"><div class="sa-meta" style="margin-bottom:6px">结果</div><div class="sa-result">运行中…</div></div>' +
+    '<div class="sa-foot"><button class="sa-open" disabled>打开会话</button></div>';
+  card.querySelector('.sa-title').textContent = (rec.task.split('\n')[0] || '子代理任务').slice(0, 120);
+  card.querySelector('.sa-task-full').textContent = rec.task;
+  card.querySelector('.sa-meta').textContent = rec.role ? '角色：' + rec.role.slice(0, 100) : '子代理';
+  card.querySelector('.sa-open').onclick = () => openSubagentSession(rec);
+  rec.card = card;
+  saRuns.set(id, rec);
+  const body = $('sa-body');
+  if (body) body.appendChild(card);
+  saUpdateCount();
+  openSAPanel();
+  saRender(rec);
+  return id;
+}
+function saRender(rec) {
+  const card = rec.card;
+  if (!card) return;
+  const meta = card.querySelector('.sa-meta');
+  if (meta) meta.textContent = (rec.role ? '角色：' + rec.role.slice(0, 100) : '子代理') + (rec.done ? ' · 已完成' : ' · 运行中');
+  const stepsBox = card.querySelector('.sa-steps');
+  if (stepsBox) {
+    stepsBox.innerHTML = rec.steps.length ? rec.steps.map((st, i) => {
+      const running = !rec.done && i === rec.steps.length - 1;
+      const tools = (st.tools || []).map(t => {
+        const done = t.result !== null && t.result !== undefined;
+        const args = String(JSON.stringify(t.args || {})).slice(0, 160);
+        let out = '';
+        if (done) {
+          const text = typeof t.result === 'string' ? t.result : JSON.stringify(t.result);
+          out = '<details><summary>输出</summary><pre>' + esc(String(text || '').slice(0, 1200)) + '</pre></details>';
+        }
+        return '<div class="sa-tool"><span>' + (done ? '✓ ' : '◐ ') + esc(t.tool) + '</span> <span class="sa-args">' + esc(args) + '</span>' + out + '</div>';
+      }).join('');
+      return '<div class="sa-step"><div class="sa-step-h"><span class="sa-dot' + (running ? ' run' : '') + '"></span><b>步骤 ' + (st.n || i + 1) + '</b>' +
+        (st.think ? '<span class="muted">· 已思考</span>' : '') + '</div>' + tools + '</div>';
+    }).join('') : '<div class="muted" style="font-size:12px">等待第一步…</div>';
+  }
+  const think = card.querySelector('.sa-think-body');
+  if (think) think.textContent = rec.steps.map(s => s.think).filter(Boolean).join('\n\n') || '（暂无思考内容）';
+  const result = card.querySelector('.sa-result');
+  if (result) result.textContent = rec.done ? (rec.result || '（空结果）') : '运行中…';
+  const btn = card.querySelector('.sa-open');
+  if (btn) btn.disabled = !rec.done;
+}
+function saEvent(id, e) {
+  const rec = saRuns.get(id);
+  if (!rec) return;
+  if (e.type === 'step') rec.steps.push({ n: e.n, think: '', tools: [] });
+  else if (e.type === 'thinking') {
+    const st = rec.steps[rec.steps.length - 1];
+    if (st) st.think = String(e.content || '');
+  } else if (e.type === 'tool-start') {
+    const st = rec.steps[rec.steps.length - 1];
+    if (st) st.tools.push({ tool: e.tool, args: e.args, needs: e.requiresSandbox, result: null });
+  } else if (e.type === 'tool-end' || e.type === 'tool-denied') {
+    const st = rec.steps[rec.steps.length - 1];
+    if (st && st.tools.length) st.tools[st.tools.length - 1].result = e.type === 'tool-denied' ? { denied: true } : e.result;
+  } else return;
+  saRender(rec);
+}
+function saFinal(id, result, messages, stats) {
+  const rec = saRuns.get(id);
+  if (!rec) return;
+  rec.done = true;
+  rec.result = String(result || '');
+  rec.messages = messages || null;
+  rec.stats = stats || null;
+  saRender(rec);
+  saUpdateCount();
+}
+function saError(id, err) {
+  const rec = saRuns.get(id);
+  if (!rec) return;
+  rec.done = true;
+  rec.result = '失败：' + ((err && err.message) || err);
+  saRender(rec);
+}
+async function openSubagentSession(rec) {
+  const s = newSessionObj('chat');
+  s.title = '子代理：' + ((rec.task.split('\n')[0] || '').slice(0, 18) || '任务');
+  const rid = 'sa' + Date.now().toString(36);
+  s.entries = [
+    { t: 'user', text: rec.task, runId: rid },
+    { t: 'progress', runId: rid, steps: rec.steps || [], running: false, task: rec.task },
+    { t: 'assistant', text: rec.result || '（子代理未返回内容）', task: rec.task, runId: rid }
+  ];
+  s.messages = rec.messages || [
+    { role: 'user', content: rec.task },
+    { role: 'assistant', content: rec.result || '' }
+  ];
+  sessions.unshift(s);
+  currentId = s.id; viewScope = s.id; browseDir = '';
+  try { await workspace.setScope(s.id); } catch (e) {}
+  saveSessions(); renderConvList(); rebuild(); renderUsage(); updateBusyUI(); closeAll(); closeSAPanel();
+}
+$('sa-close').onclick = closeSAPanel;
+$('btn-sa').onclick = () => {
+  const p = $('sa-panel');
+  if (p && p.classList.contains('open')) closeSAPanel(); else openSAPanel();
+};
 const iconLetter = (s) => (String(s || '?').trim()[0] || '?').toUpperCase();
 let mcEditing = '';
 let mcFetched = [];
@@ -1939,12 +2142,13 @@ const PARTNER_DEFAULT_PROMPT = [
   '你是用户的长期个人助理（伙伴模式），而不是通用编码 agent。',
   '你会与用户长期对话，主动沿用对话中已有的偏好、背景与称呼。',
   '回答自然、简洁，先理解需求再行动；信息不足时主动追问。',
-  '你可以使用工作区文件与联网搜索等基础工具；除非用户明确要求，不要启动 Linux 沙箱或运行器。'
+  '你可以使用工作区文件与联网搜索等基础工具；除非用户明确要求，不要启动 Linux 沙箱或运行器。',
+  '遇到需要多步执行、资料整理或独立开发的任务时，优先用 subagent.run 分派给子代理，并在子代理工作台查看进度；你负责汇总结果与与用户沟通。'
 ].join('\n');
 
 function partnerRegistry() {
   const out = {};
-  for (const k of ['fs.read', 'fs.write', 'fs.list', 'fs.mkdir', 'fs.delete', 'fs.glob', 'fs.grep', 'fs.edit', 'fs.rename', 'web.search', 'web.fetch', 'context.search', 'context.read', 'context.grep', 'plan.update']) {
+  for (const k of ['fs.read', 'fs.write', 'fs.list', 'fs.mkdir', 'fs.delete', 'fs.glob', 'fs.grep', 'fs.edit', 'fs.rename', 'web.search', 'web.fetch', 'context.search', 'context.read', 'context.grep', 'plan.update', 'subagent.run']) {
     if (tools[k]) out[k] = tools[k];
   }
   return out;
@@ -3142,6 +3346,7 @@ function buildComposerMenu() {
     updatePlanChip(); updateModeUI();
   });
   if (packsEnabled().pod) add('BrowserPod 终端', () => openPod());
+  add('子代理工作台' + (saRuns.size ? ' (' + saRuns.size + ')' : ''), () => openSAPanel());
   add('插件面板', () => openSettingsTab('plugins'));
   add('更换模型', () => openModelSheet());
   if (plugins.isCapabilityEnabled('ui.details')) add('调用详情', () => { const c = $('detail-card'); if (c.hidden) { showDetail(); if (c.hidden) addSystem('请先在 设置 → 外观 开启详情卡片，并确认「调用详情」系统插件已启用。'); } else c.hidden = true; });
