@@ -163,9 +163,13 @@
   .bubble .speaker { font-size: 11px; color: #c9b6ff; margin-bottom: 3px; font-weight: 600; }
 
   /* ---------- context ring / plan / file tree / editor AI ---------- */
-  .ctx-ring { position: relative; width: 32px; height: 32px; flex: 0 0 32px; border: 0; border-radius: 50%; padding: 0; display: grid; place-items: center; background: conic-gradient(var(--ring, var(--accent)) calc(var(--p, 0) * 1%), #1e2633 0); }
-  .ctx-ring::before { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: var(--bg); }
-  .ctx-ring span { position: relative; font-size: 8.5px; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .composer .ctx-ring { position: relative; width: 30px; height: 30px; flex: 0 0 30px; border: 0; border-radius: 50%; padding: 0; display: grid; place-items: center; background: transparent; color: var(--muted); }
+  .composer .ctx-ring:hover { background: #161d28; }
+  .composer .ctx-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+  .composer .ctx-ring circle { fill: none; stroke-width: 3; }
+  .composer .ctx-ring .ring-track { stroke: #222b3a; }
+  .composer .ctx-ring .ring-fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .35s ease, stroke .2s; }
+  .composer .ctx-ring span { position: relative; font-size: 8px; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: -.2px; }
   .plan-panel { max-width: 880px; margin: 0 auto 8px; border: 1px solid var(--line); border-radius: 10px; background: #0d131c; padding: 8px 10px; }
   .plan-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
   .plan-title { color: var(--accent); font-weight: 600; }
@@ -398,11 +402,16 @@
     .msg { grid-template-columns: 24px 1fr; gap: 8px; }
     .avatar { width: 24px; height: 24px; font-size: 10px; }
     .usage-grid { grid-template-columns: 1fr; }
+    .composer-bar { gap: 5px; }
     .composer .comp-chip { padding: 0 8px; font-size: 11px; }
-    .composer .comp-chip.model-chip { max-width: 32vw; }
-    .composer #btn-send { padding: 0 12px; }
+    .composer .comp-chip.model-chip { flex: 1 1 auto; min-width: 0; max-width: none; }
+    .composer #btn-more { flex: 0 0 32px; width: 32px; padding: 0; font-size: 16px; }
+    .composer #btn-think { flex: 0 0 32px; width: 32px; padding: 0; font-size: 0; }
+    .composer #btn-think::before { content: "思"; font-size: 11px; }
+    .composer #btn-expand { flex: 0 0 32px; width: 32px; padding: 0; }
+    .composer #btn-send { flex: 0 0 auto; min-width: 62px; padding: 0 14px; white-space: nowrap; }
     #btn-plan { display: none; }
-    .ctx-ring { width: 28px; height: 28px; flex-basis: 28px; }
+    .composer .ctx-ring { width: 30px; height: 30px; flex-basis: 30px; }
     #ed-text, #ed-ai textarea { font-size: 16px; }
   }
 </style>
@@ -475,7 +484,13 @@
           <button id="btn-plan" class="comp-chip" title="计划模式：只调研与规划，不直接改动">计划</button>
           <span class="grow"></span>
           <button id="btn-expand" class="comp-chip comp-icon" title="放大 / 全屏">⤢</button>
-          <button id="ctx-ring" class="ctx-ring" title="上下文用量"><span id="ctx-ring-label">0%</span></button>
+          <button id="ctx-ring" class="ctx-ring" title="上下文用量" aria-label="上下文用量">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <circle class="ring-track" cx="16" cy="16" r="14"></circle>
+              <circle class="ring-fill" id="ctx-ring-arc" cx="16" cy="16" r="14"></circle>
+            </svg>
+            <span id="ctx-ring-label">0%</span>
+          </button>
           <button id="btn-send">发送</button>
         </div>
       </div>
@@ -2108,7 +2123,7 @@ function renderUsage() {
   const p = Math.min(100, Math.round(b.used / b.limit * 100));
   if ($('u-ctx')) $('u-ctx').textContent = fmtNum(b.used) + ' / ' + fmtNum(b.limit);
   if ($('u-ctx-pct')) $('u-ctx-pct').textContent = p + '%';
-  updateContextRing();
+  updateContextRing(s);
 }
 function fmtNum(n) { return n >= 1000000 ? (n / 1e6).toFixed(2) + 'M' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n); }
 
@@ -2144,7 +2159,10 @@ function contextLimit() {
   return n >= 1000 ? n : 128000;
 }
 function contextBreakdown(s = cur()) {
-  const history = ((s && s.messages) || []).reduce((a, m) => a + msgTokens(m), 0);
+  const hasMsgs = Array.isArray(s && s.messages) && s.messages.length > 0;
+  const history = hasMsgs
+    ? s.messages.reduce((a, m) => a + msgTokens(m), 0)
+    : ((s && s.entries) || []).reduce((a, e) => a + estimateTokens(entryText(e)) + 4, 0);
   const toolTok = toolSpecTokens(tools);
   let sys = DEFAULT_SYSTEM;
   if (s && s.kind === 'partner') sys += '\n' + (String($('m-partner-prompt') && $('m-partner-prompt').value || settings.partnerPrompt || ''));
@@ -2154,13 +2172,20 @@ function contextBreakdown(s = cur()) {
   const output = (s && s.lastStats && s.lastStats.completion) || 0;
   return { system, tools: toolTok, history, output, used: system + toolTok + history + output, limit: contextLimit() };
 }
-function updateContextRing() {
+const RING_CIRC = 2 * Math.PI * 14;
+function updateContextRing(s = cur()) {
   const ring = $('ctx-ring');
   if (!ring) return;
-  const b = contextBreakdown();
-  const p = Math.min(100, Math.round(b.used / b.limit * 100));
-  ring.style.setProperty('--p', p);
-  ring.style.setProperty('--ring', p >= 90 ? 'var(--red)' : p >= 75 ? 'var(--amber)' : 'var(--accent)');
+  const b = contextBreakdown(s);
+  const ratio = Math.max(0, Math.min(1, b.used / b.limit));
+  const p = Math.min(100, Math.round(ratio * 100));
+  const color = p >= 90 ? 'var(--red)' : p >= 75 ? 'var(--amber)' : 'var(--accent)';
+  const arc = $('ctx-ring-arc');
+  if (arc) {
+    arc.style.strokeDasharray = RING_CIRC.toFixed(2);
+    arc.style.strokeDashoffset = (RING_CIRC * (1 - ratio)).toFixed(2);
+    arc.style.stroke = color;
+  }
   const label = $('ctx-ring-label');
   if (label) label.textContent = p + '%';
   ring.title = '上下文 ' + fmtNum(b.used) + ' / ' + fmtNum(b.limit) + ' tokens（' + p + '%）\n系统 ' +
@@ -2210,7 +2235,7 @@ async function maybeCompressContext(s, signal, force = false) {
   s.compressedAt = Date.now();
   saveSessions();
   addSystem('上下文已压缩：保留最近 ' + recent.length + ' 条，较早内容转为摘要。', { restore: true, sid: s.id });
-  updateContextRing();
+  updateContextRing(s);
   return true;
 }
 const compressBackups = new Map();
@@ -2222,7 +2247,7 @@ function restoreCompressed(sid) {
   compressBackups.delete(s.id);
   saveSessions();
   addSystem('已恢复压缩前的上下文。', { sid: s.id });
-  updateContextRing();
+  updateContextRing(s);
 }
 
 /* ---------- detail card ---------- */
@@ -2850,7 +2875,7 @@ async function startRun(task, opts = {}) {
   pruneSnaps();
   saveSessions();
   startDetail();
-  updateContextRing();
+  if (s.id === currentId) updateContextRing(s);
   let live = null;
   let finalStats = null;
   try {
@@ -2990,6 +3015,7 @@ async function startRun(task, opts = {}) {
     stopDetail(finalStats || { steps: progress.steps.length, tokens: 0 });
     runState.delete(s.id);
     updateBusyUI();
+    if (s.id === currentId) updateContextRing(s);
   }
 }
 
