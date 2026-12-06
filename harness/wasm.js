@@ -75,13 +75,33 @@ async function getSql() {
 }
 
 let pyPromise = null;
+const errMsg = (e) => (e && e.message) || String(e);
+
+async function loadPyodideAt(useLocalDir, onStatus) {
+  const script = useLocalDir ? LOCAL_FILES.pyodide : CDN_FILES.pyodide;
+  if (onStatus) onStatus(useLocalDir ? '加载 Pyodide（本地，约 14MB，仅首次）…' : '从 CDN 加载 Pyodide…');
+  await injectScript(script);
+  if (!window.loadPyodide) throw new Error('pyodide.js 已加载但未暴露 loadPyodide');
+  const indexURL = useLocalDir ? LOCAL_DIRS.pyodide : CDN_DIRS.pyodide;
+  const py = await window.loadPyodide({ indexURL });
+  if (onStatus) onStatus('Pyodide ' + (py.version || '') + ' 就绪');
+  return py;
+}
+
 async function getPyodide(onStatus) {
   if (!pyPromise) {
     pyPromise = (async () => {
-      if (onStatus) onStatus('加载 Pyodide（本地，仅首次）…');
-      await loadScript('pyodide', () => !!window.loadPyodide);
-      if (!window.loadPyodide) throw new Error('Pyodide 未正确加载');
-      return window.loadPyodide({ indexURL: dirFor('pyodide') });
+      try {
+        return await loadPyodideAt(true, onStatus);
+      } catch (e1) {
+        // Local vendor files may be missing/partial on some hosts: retry CDN.
+        if (onStatus) onStatus('本地 Pyodide 失败，改用 CDN…（' + errMsg(e1) + '）');
+        try {
+          return await loadPyodideAt(false, onStatus);
+        } catch (e2) {
+          throw new Error('Pyodide 加载失败。本地：' + errMsg(e1) + '；CDN：' + errMsg(e2));
+        }
+      }
     })().catch((e) => { pyPromise = null; throw e; });
   }
   return pyPromise;
@@ -170,11 +190,18 @@ export const wasm = {
     py.setStdout({ batched: (s) => { out += s + '\n'; } });
     py.setStderr({ batched: (s) => { out += s + '\n'; } });
     try {
+      // Auto-load common third-party packages (numpy, pandas, ...) when imported.
+      // Downloads on demand from the same index as Pyodide itself.
+      if (typeof py.loadPackagesFromImports === 'function') {
+        try { await py.loadPackagesFromImports(String(code || '')); }
+        catch (e) { /* the run below will surface an import error */ }
+      }
       const ret = await py.runPythonAsync(String(code || ''));
       const tail = ret === undefined || ret === null ? '' : '\n=> ' + String(ret);
       return { ok: true, output: (out || '（无输出）') + tail };
     } finally {
       try { py.setStdout({ batched: () => {} }); } catch (e) {}
+      try { py.setStderr({ batched: () => {} }); } catch (e) {}
     }
   }
 };

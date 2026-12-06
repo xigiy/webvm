@@ -30,6 +30,37 @@ const dirFor = async (sid, create = true) => {
 
 const partsOf = (p) => String(p || '').replace(/\\/g, '/').split('/').filter(x => x && x !== '.' && x !== '..');
 const joinPath = (a, b) => [...partsOf(a), ...partsOf(b)].join('/');
+
+// Translate a shell-style glob into a RegExp. Supports *, **, ?, and {a,b}.
+function globToRegExp(glob) {
+  let g = String(glob || '').replace(/\\/g, '/');
+  let out = '';
+  for (let i = 0; i < g.length; i++) {
+    const c = g[i];
+    if (c === '*') {
+      if (g[i + 1] === '*') {
+        i++;
+        if (g[i + 1] === '/') { i++; out += '(?:.*/)?'; }
+        else out += '.*';
+      } else out += '[^/]*';
+    } else if (c === '?') out += '[^/]';
+    else if (c === '{') {
+      const end = g.indexOf('}', i);
+      if (end > i) {
+        const alts = g.slice(i + 1, end).split(',').map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        out += '(?:' + alts.join('|') + ')';
+        i = end;
+      } else out += '\\{';
+    } else if ('.+^$()|[]\\'.includes(c)) out += '\\' + c;
+    else out += c;
+  }
+  return new RegExp('^' + out + '$');
+}
+
+// Catastrophic-backtracking heuristic for patterns typed by the model.
+function looksLikeReDoS(pattern) {
+  return /\([^)]*[+*][^)]*\)\s*[+*{]/.test(pattern);
+}
 const baseName = (p) => partsOf(p).pop() || '';
 const dirForPath = async (parts, sid, create = true) => {
   let d = await dirFor(sid, create);
@@ -261,6 +292,83 @@ export const workspace = {
     }
     const base = partsOf(dir).pop() || cleanScope(sid || scopeId);
     return { name: base + '.zip', blob: zipStore(entries), files: Object.keys(entries).length };
+  },
+  // Find files by glob pattern, e.g. "**/*.js". No slash -> match basename.
+  async glob(pattern, opts = {}, sid) {
+    const pat = String(pattern || '').trim();
+    if (!pat) throw new Error('缺少 glob 模式');
+    const all = (await this.listAll(opts.path || '', sid)).filter(f => f.kind === 'file');
+    const re = globToRegExp(pat);
+    const basenameOnly = !pat.includes('/');
+    const limit = Math.max(1, Math.min(2000, Number(opts.maxResults) || 500));
+    const out = all.filter(f => re.test(basenameOnly ? baseName(f.path) : f.path)).map(f => f.path);
+    return { count: out.length, files: out.slice(0, limit), truncated: out.length > limit };
+  },
+  // Regex search across workspace text files, line-oriented (like ripgrep).
+  async grep(opts = {}, sid) {
+    const pattern = String(opts.pattern || '');
+    if (!pattern) throw new Error('缺少搜索模式 pattern');
+    if (pattern.length > 500) throw new Error('正则过长（上限 500 字符）');
+    if (looksLikeReDoS(pattern)) throw new Error('拒绝可能导致灾难性回溯的正则（嵌套量词），请改写模式');
+    const flags = String(opts.flags || '').replace(/[^imsu]/g, '');
+    let lineRe;
+    try { lineRe = new RegExp(pattern, flags); }
+    catch (e) { throw new Error('正则表达式无效：' + e.message); }
+    const dir = String(opts.path || '');
+    const glob = String(opts.glob || '');
+    const globRe = glob ? globToRegExp(glob) : null;
+    const ctx = Math.max(0, Math.min(5, Number(opts.context) || 0));
+    const maxResults = Math.max(1, Math.min(1000, Number(opts.maxResults) || 200));
+    const maxBytes = 2 * 1024 * 1024;
+    const files = (await this.listAll(dir, sid)).filter(f => f.kind === 'file');
+    const groups = [];
+    let total = 0;
+    let truncated = false;
+    let scanned = 0;
+    for (const f of files) {
+      if (globRe && !globRe.test(baseName(f.path)) && !globRe.test(f.path)) continue;
+      if (f.size > maxBytes) continue;
+      let text;
+      try { text = await (await this.file(f.path, sid)).text(); } catch (e) { continue; }
+      if (text.indexOf('\u0000') >= 0) continue; // binary
+      scanned++;
+      const lines = text.split('\n');
+      const hitLines = [];
+      for (let i = 0; i < lines.length; i++) {
+        lineRe.lastIndex = 0;
+        if (!lineRe.test(lines[i])) continue;
+        const from = Math.max(0, i - ctx);
+        const to = Math.min(lines.length - 1, i + ctx);
+        hitLines.push({ line: i, from, to });
+        total++;
+        if (total >= maxResults) { truncated = true; break; }
+      }
+      if (!hitLines.length) continue;
+      // Merge overlapping context windows, mark the matched lines with ":".
+      const merged = [];
+      for (const h of hitLines) {
+        const last = merged[merged.length - 1];
+        if (last && h.from <= last.to + 1) last.to = Math.max(last.to, h.to);
+        else merged.push({ from: h.from, to: h.to });
+      }
+      const hits = new Set(hitLines.map(h => h.line));
+      const body = [];
+      for (const w of merged) {
+        for (let i = w.from; i <= w.to; i++) {
+          body.push((hits.has(i) ? ':' : ' ') + (i + 1) + ':' + lines[i]);
+        }
+      }
+      groups.push({ file: f.path, lines: body });
+      if (truncated) break;
+    }
+    const output = groups.map(g => g.file + '\n' + g.lines.join('\n')).join('\n\n');
+    return {
+      count: total,
+      files: groups.map(g => g.file),
+      scanned,
+      truncated,
+      output: output || '（无匹配）'
+    };
   }
 };
 
@@ -317,15 +425,76 @@ export const tools = {
   },
   'fs.read': {
     requiresSandbox: false,
-    description: 'Read a text file from the browser workspace.',
-    parameters: obj({ name: S('file path') }, ['name']),
-    run: a => workspace.read(a.name, a.__scope)
+    description: 'Read a text file from the browser workspace. Optionally pass offset (0-based line) and limit (line count) to read a range.',
+    parameters: obj({ name: S('file path'), offset: { type: 'number', description: '0-based starting line (optional)' }, limit: { type: 'number', description: 'number of lines to return (optional)' } }, ['name']),
+    run: async a => {
+      const r = await workspace.read(a.name, a.__scope);
+      if (a.offset === undefined && a.limit === undefined) return r;
+      const lines = r.text.split('\n');
+      const offset = Math.max(0, Number(a.offset) || 0);
+      const limit = a.limit !== undefined ? Math.max(1, Number(a.limit) || 1) : lines.length;
+      const slice = lines.slice(offset, offset + limit);
+      return {
+        name: r.name,
+        text: slice.map((l, i) => (offset + i + 1) + '\t' + l).join('\n'),
+        offset,
+        total: lines.length
+      };
+    }
   },
   'fs.list': {
     requiresSandbox: false,
     description: 'List files and folders in the browser workspace. Pass an optional folder path.',
     parameters: obj({ dir: S('folder path (optional)') }),
     run: a => workspace.list(a.dir || '', a.__scope)
+  },
+  'fs.glob': {
+    requiresSandbox: false,
+    description: 'Find workspace files by glob pattern, e.g. "**/*.js" or "src/**/*.{ts,tsx}". Returns matching paths.',
+    parameters: obj({ pattern: S('glob pattern'), path: S('optional base folder') }, ['pattern']),
+    run: a => workspace.glob(a.pattern, { path: a.path }, a.__scope)
+  },
+  'fs.grep': {
+    requiresSandbox: false,
+    description: 'Regex-search the contents of workspace text files (like ripgrep). Returns file:line:text matches with optional surrounding context. Skips binary and huge files.',
+    parameters: obj({
+      pattern: S('JavaScript regular expression'),
+      flags: S('regex flags: i, m, s, u (optional)'),
+      glob: S('restrict to files matching this glob, e.g. **/*.js (optional)'),
+      path: S('restrict to this folder (optional)'),
+      context: { type: 'number', description: 'lines of context around each match (0-5, optional)' },
+      maxResults: { type: 'number', description: 'max matching lines (default 200)' }
+    }, ['pattern']),
+    run: a => workspace.grep(a, a.__scope)
+  },
+  'fs.edit': {
+    requiresSandbox: false,
+    description: 'Replace an exact string in a workspace file. Fails when oldString is absent or appears multiple times (unless replaceAll=true).',
+    parameters: obj({
+      name: S('file path'),
+      oldString: S('exact text to find'),
+      newString: S('replacement text'),
+      replaceAll: { type: 'boolean', description: 'replace every occurrence' }
+    }, ['name', 'oldString', 'newString']),
+    run: async a => {
+      const { text } = await workspace.read(a.name, a.__scope);
+      const oldStr = String(a.oldString == null ? '' : a.oldString);
+      if (!oldStr) throw new Error('oldString 不能为空');
+      const count = text.split(oldStr).length - 1;
+      if (!count) throw new Error('未找到要替换的内容');
+      if (count > 1 && !a.replaceAll) throw new Error('匹配到 ' + count + ' 处，请补充更多上下文或设置 replaceAll=true');
+      const next = a.replaceAll
+        ? text.split(oldStr).join(String(a.newString == null ? '' : a.newString))
+        : text.replace(oldStr, () => String(a.newString == null ? '' : a.newString));
+      await workspace.write(a.name, next, a.__scope);
+      return { ok: true, file: a.name, replaced: a.replaceAll ? count : 1 };
+    }
+  },
+  'fs.rename': {
+    requiresSandbox: false,
+    description: 'Move or rename a file or folder inside the browser workspace.',
+    parameters: obj({ from: S('current path'), to: S('new path') }, ['from', 'to']),
+    run: a => workspace.rename(a.from, a.to, a.__scope)
   },
   'fs.mkdir': {
     requiresSandbox: false,

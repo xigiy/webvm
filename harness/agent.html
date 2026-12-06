@@ -148,6 +148,7 @@
   .schema-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
   @media (min-width: 900px) {
     .sheet { bottom: 50%; transform: translate(-50%, 50%); border-radius: 16px; border-bottom: 1px solid var(--line-2); max-height: 72vh; }
+    #editor { width: 540px; }
   }
   .detail-card { display: flex; align-items: center; gap: 8px; max-width: 880px; margin: 0 auto 8px; padding: 5px 9px; font-size: 11.5px; color: var(--muted); background: #0d131c; border: 1px solid var(--line); border-radius: 9px; }
   .detail-card[hidden] { display: none; }
@@ -160,6 +161,37 @@
   .group-row button { padding: 0 6px; font-size: 12px; border-radius: 6px; }
   .msg.group .avatar { background: #221a30; color: #d7c4ff; font-size: 9px; }
   .bubble .speaker { font-size: 11px; color: #c9b6ff; margin-bottom: 3px; font-weight: 600; }
+
+  /* ---------- context ring / plan / file tree / editor AI ---------- */
+  .ctx-ring { position: relative; width: 32px; height: 32px; flex: 0 0 32px; border: 0; border-radius: 50%; padding: 0; display: grid; place-items: center; background: conic-gradient(var(--ring, var(--accent)) calc(var(--p, 0) * 1%), #1e2633 0); }
+  .ctx-ring::before { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: var(--bg); }
+  .ctx-ring span { position: relative; font-size: 8.5px; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .plan-panel { max-width: 880px; margin: 0 auto 8px; border: 1px solid var(--line); border-radius: 10px; background: #0d131c; padding: 8px 10px; }
+  .plan-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+  .plan-title { color: var(--accent); font-weight: 600; }
+  .plan-progress { color: var(--muted); font-size: 11px; }
+  .plan-x { border: 0; background: transparent; color: var(--muted); padding: 0 4px; font-size: 15px; line-height: 1; height: auto; }
+  .plan-steps { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; max-height: 160px; overflow: auto; }
+  .plan-step { display: flex; align-items: center; gap: 7px; font-size: 12px; padding: 2px 0; }
+  .plan-step .ps-icon { width: 14px; text-align: center; color: var(--muted); }
+  .plan-step.completed .ps-icon { color: var(--green); }
+  .plan-step.in_progress .ps-icon { color: var(--amber); }
+  .plan-step.completed .ps-title { color: var(--muted); text-decoration: line-through; }
+  .plan-step .ps-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plan-step .ps-sel { width: auto; padding: 1px 4px; font-size: 10.5px; border-radius: 5px; background: #121821; color: var(--muted); }
+  .ft-row { display: flex; align-items: center; gap: 5px; padding: 5px 6px; border-radius: 6px; font-size: 12px; cursor: pointer; border: 1px solid transparent; }
+  .ft-row:hover { background: #141c27; border-color: var(--line); }
+  .ft-row.dir { color: #cfe0ff; }
+  .ft-row .ft-caret { width: 12px; color: var(--muted); font-size: 10px; flex: 0 0 12px; text-align: center; }
+  .ft-row .ft-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ft-row .ext { color: var(--muted); font-size: 10px; text-transform: uppercase; }
+  .ft-row button { padding: 0 6px; font-size: 11px; border-radius: 5px; }
+  .ft-children { border-left: 1px dashed #223043; margin-left: 12px; }
+  .ed-ai { display: none; margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; background: #0d131c; padding: 9px 10px; }
+  .ed-ai.open { display: block; }
+  .ed-ai-head { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 6px; }
+  .ed-ai textarea { width: 100%; min-height: 54px; resize: vertical; background: #0b0f17; color: var(--text); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; font: inherit; outline: none; }
+  .ed-ai textarea:focus { border-color: #33507f; }
 
   /* ---------- drawers ---------- */
   .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 44; }
@@ -369,6 +401,9 @@
     .composer .comp-chip { padding: 0 8px; font-size: 11px; }
     .composer .comp-chip.model-chip { max-width: 32vw; }
     .composer #btn-send { padding: 0 12px; }
+    #btn-plan { display: none; }
+    .ctx-ring { width: 28px; height: 28px; flex-basis: 28px; }
+    #ed-text, #ed-ai textarea { font-size: 16px; }
   }
 </style>
 </head>
@@ -410,6 +445,7 @@
       <button id="btn-editor" class="icon desk-only">编辑器</button>
       <button id="btn-lab" class="icon desk-only">运行</button>
       <button id="btn-term" class="icon desk-only">终端</button>
+      <button id="btn-pod" class="icon desk-only" style="display:none">Pod</button>
       <button id="btn-settings" class="icon">设置</button>
     </div>
     <div class="chat"><div class="wrap" id="transcript"></div></div>
@@ -420,6 +456,15 @@
         <span class="dc-balance" id="dc-balance"></span>
         <button id="dc-close" class="dc-close" title="关闭">×</button>
       </div>
+      <div class="plan-panel" id="plan-panel" hidden>
+        <div class="plan-head">
+          <span class="plan-title">计划</span>
+          <span class="plan-progress" id="plan-progress"></span>
+          <span class="grow"></span>
+          <button id="plan-clear" class="plan-x" title="清空计划">×</button>
+        </div>
+        <ol class="plan-steps" id="plan-steps"></ol>
+      </div>
       <div class="composer-menu" id="composer-menu"></div>
       <div class="wrap composer-box">
         <textarea id="input" placeholder="给 agent 一个任务，例如：在工作区写 index.html，然后用文件预览打开"></textarea>
@@ -427,8 +472,10 @@
           <button id="btn-more" class="comp-chip" title="更多功能">＋</button>
           <button id="btn-model" class="comp-chip model-chip" title="选择模型"><span id="btn-model-label">模型</span></button>
           <button id="btn-think" class="comp-chip" title="深度思考">深度思考</button>
+          <button id="btn-plan" class="comp-chip" title="计划模式：只调研与规划，不直接改动">计划</button>
           <span class="grow"></span>
           <button id="btn-expand" class="comp-chip comp-icon" title="放大 / 全屏">⤢</button>
+          <button id="ctx-ring" class="ctx-ring" title="上下文用量"><span id="ctx-ring-label">0%</span></button>
           <button id="btn-send">发送</button>
         </div>
       </div>
@@ -457,7 +504,8 @@
     <button id="ws-mkdir">新建文件夹</button>
     <button id="ws-zip">下载文件夹</button>
   </div>
-  <div class="pathbar"><button id="ws-up" title="上一级">↑</button><span id="ws-path" class="p">/</span></div>
+  <input id="ws-search" placeholder="搜索文件 / 文件夹" autocomplete="off" style="margin-top:8px">
+  <div class="pathbar" style="display:none"><button id="ws-up" title="上一级">↑</button><span id="ws-path" class="p">/</span></div>
   <input id="ws-upload" type="file" multiple style="display:none">
   <div id="ws-files" style="margin-top:10px"></div>
   <div id="file-preview" class="preview"></div>
@@ -481,6 +529,7 @@
     <button id="ed-save" class="primary">保存</button>
     <button id="ed-preview">预览</button>
     <button id="ed-download">下载</button>
+    <button id="ed-ai-toggle">AI</button>
   </div>
   <input id="ed-name" placeholder="文件名，例如 index.html" style="margin-top:8px">
   <div class="code-wrap" id="ed-cm-wrap" style="margin-top:8px">
@@ -489,6 +538,16 @@
     <div id="ed-cm" class="cm-host"></div>
   </div>
   <div class="muted" id="ed-status">Ctrl/Cmd+S 保存 · Tab 缩进 · Ctrl/Cmd+Enter 预览</div>
+  <div class="ed-ai" id="ed-ai">
+    <div class="ed-ai-head"><b>AI 修改</b><span class="muted" id="ed-ai-scope">整文件</span><span class="grow"></span><button id="ed-ai-close" class="icon">×</button></div>
+    <textarea id="ed-ai-input" placeholder="例如：把这个文件重置为 TypeScript / 加上错误处理 / 提取函数…"></textarea>
+    <div class="btn-row">
+      <button id="ed-ai-run" class="primary">生成并应用</button>
+      <button id="ed-ai-ts">转为 TS</button>
+      <button id="ed-ai-undo">撤销</button>
+    </div>
+    <div class="muted" id="ed-ai-status">选中文本时只改选区，否则改整个文件。</div>
+  </div>
   <div id="ed-preview-box" class="preview"></div>
 </aside>
 
@@ -507,6 +566,13 @@
     <button id="lab-clear">清空输出</button>
   </div>
   <pre id="lab-out">就绪。</pre>
+</aside>
+
+<aside class="drawer" id="pod">
+  <h2>BrowserPod <button id="pod-close" class="icon">关闭</button></h2>
+  <div class="muted" style="margin-bottom:10px">浏览器内的独立 microVM（Node.js / bash / git / npm），与 Linux 沙箱互不影响。首次执行会启动运行时。</div>
+  <pre id="pod-out" class="mini-pre" style="height:220px;white-space:pre-wrap">就绪（尚未启动）。</pre>
+  <div class="term-in"><span class="muted">$</span><input id="pod-cmd" placeholder="输入命令，回车执行，例如 node -v"></div>
 </aside>
 
 <aside class="drawer wide" id="drawer">
@@ -610,6 +676,8 @@
       <button id="btn-open-lab">打开运行器</button>
     </div>
     <div class="muted" style="margin-top:6px">SQLite / Lua / Python 以 WASM 方式在浏览器内运行，手机不开环境也能用。</div>
+    <h3>工具包</h3>
+    <div id="pack-list"></div>
     <h3>工具</h3>
     <div class="tool-list" id="tool-list"></div>
     <h3>依赖自检</h3>
@@ -676,6 +744,13 @@
       <button id="u-reset-session">重置本会话</button>
       <button id="u-reset-all">重置全部</button>
     </div>
+    <h3>上下文</h3>
+    <div class="usage-grid">
+      <div>已用 / 上限<b id="u-ctx">-</b></div>
+      <div>使用率<b id="u-ctx-pct">0%</b></div>
+    </div>
+    <div class="btn-row"><button id="u-compress">立即压缩上下文</button></div>
+    <div class="muted">达到约 78% 会自动压缩，保留最近轮次；压缩后可在对话里点「撤销压缩」恢复。</div>
     <pre id="u-detail" class="mini-pre">暂无记录。</pre>
   </div>
 
@@ -768,21 +843,209 @@
 <div class="ctx-menu" id="ctx-menu"></div>
 
 <script type="module">
-import { Harness, ScriptedModel, scriptedPlan, tools, workspace, sandbox } from './agent.js?v=19';
-import { DEFAULT_SYSTEM } from './provider.js?v=19';
+import { Harness, ScriptedModel, scriptedPlan, tools, workspace, sandbox } from './agent.js?v=21';
+import { DEFAULT_SYSTEM, toolSpecsFor } from './provider.js?v=21';
 import { initDiagnostics } from './diag.js?v=19';
 import { vm, setImage, getImage } from './vm-main.js?v=19';
 import { webTools, webConfig } from './web.js?v=19';
 import { connectServer } from './mcp.js?v=19';
-import * as skills from './skills.js?v=19';
-import { wasm, wasmTools } from './wasm.js?v=19';
+import * as skills from './skills.js?v=21';
+import { wasm, wasmTools } from './wasm.js?v=21';
 import * as plugins from './plugins.js?v=19';
 import * as models from './models.js?v=1';
 import * as customTools from './custom-tools.js?v=1';
 import { createEditor } from './editor.js?v=19';
+import { ContextIndex } from './context-index.js?v=1';
+import { browserpod, browserpodTools } from './browserpod.js?v=1';
 
 Object.assign(tools, webTools);
 Object.assign(tools, wasmTools);
+Object.assign(tools, browserpodTools);
+
+/* ---------- plan tool ---------- */
+const planTool = {
+  requiresSandbox: false,
+  description: 'Create or update the visible task plan for a multi-step job. Call it at the start and whenever a step changes state. Keep steps short and actionable.',
+  parameters: {
+    type: 'object',
+    properties: {
+      steps: {
+        type: 'array',
+        description: 'ordered plan steps',
+        items: {
+          type: 'object',
+          properties: {
+            title: { type: 'string', description: 'what to do' },
+            status: { type: 'string', enum: ['pending', 'in_progress', 'completed'] }
+          },
+          required: ['title']
+        }
+      },
+      explanation: { type: 'string', description: 'short note about the plan (optional)' }
+    },
+    required: ['steps']
+  },
+  run: async (a) => {
+    const sid = a.__scope;
+    const s = sessions.find(x => x.id === sid) || cur();
+    if (!s) return { error: '找不到会话' };
+    const steps = (Array.isArray(a.steps) ? a.steps : []).slice(0, 20).map(x => ({
+      title: String((x && x.title) || '').slice(0, 200),
+      status: ['pending', 'in_progress', 'completed'].includes(x && x.status) ? x.status : 'pending'
+    })).filter(x => x.title);
+    s.plan = { steps, explanation: String(a.explanation || '').slice(0, 500), updatedAt: Date.now() };
+    saveSessions();
+    if (s.id === currentId) renderPlanPanel();
+    return { ok: true, steps: steps.length, completed: steps.filter(x => x.status === 'completed').length };
+  }
+};
+tools['plan.update'] = planTool;
+
+/* ---------- local vector retrieval tools ---------- */
+const ctxIndexCache = new Map();
+async function buildContextIndex(sid) {
+  const idx = new ContextIndex();
+  try {
+    const files = (await workspace.listAll('', sid)).filter(f => f.kind === 'file' && f.size < 512 * 1024);
+    for (const f of files) {
+      let text = '';
+      try { text = await (await workspace.file(f.path, sid)).text(); } catch (e) { continue; }
+      if (text.indexOf('\u0000') >= 0) continue;
+      idx.add('file:' + f.path, text, { kind: 'file', path: f.path });
+    }
+  } catch (e) { /* workspace unavailable */ }
+  const s = sessions.find(x => x.id === sid);
+  if (s && Array.isArray(s.entries)) {
+    let n = 0;
+    for (const en of s.entries) {
+      const text = en.text || (Array.isArray(en.steps) ? en.steps.map(st => st.think || '').join('\n') : '');
+      if (!text || text.length < 8) continue;
+      idx.add('chat:' + (en.runId || '') + ':' + (n++), text, { kind: 'chat', role: en.t, runId: en.runId || '' });
+    }
+  }
+  return idx;
+}
+async function getContextIndex(sid, force = false) {
+  const key = sid || currentId;
+  const cached = ctxIndexCache.get(key);
+  if (cached && !force && Date.now() - cached.at < 30000) return cached.idx;
+  const idx = await buildContextIndex(key);
+  ctxIndexCache.set(key, { idx, at: Date.now() });
+  return idx;
+}
+const contextTools = {
+  'context.index': {
+    requiresSandbox: false,
+    description: 'Build/refresh a local vector index over the current workspace files and this conversation, then report how many documents were indexed.',
+    parameters: { type: 'object', properties: {} },
+    run: async (a) => {
+      const idx = await getContextIndex(a.__scope, true);
+      const files = idx.docs.filter(d => d.meta.kind === 'file').length;
+      const chats = idx.docs.filter(d => d.meta.kind === 'chat').length;
+      return { ok: true, files, chats, total: idx.size };
+    }
+  },
+  'context.search': {
+    requiresSandbox: false,
+    description: 'Vector search (offline, local embeddings) over workspace files and conversation history. Returns ranked snippets with refs. Use context.read to open a file hit.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'natural-language query' },
+        topK: { type: 'number', description: 'number of hits (default 6)' }
+      },
+      required: ['query']
+    },
+    run: async (a) => {
+      const q = String(a.query || '').trim();
+      if (!q) return { error: '缺少 query' };
+      const idx = await getContextIndex(a.__scope);
+      const hits = idx.search(q, Math.max(1, Math.min(20, Number(a.topK) || 6)));
+      return {
+        count: hits.length,
+        hits: hits.map(h => ({
+          ref: h.id,
+          ...(h.meta && h.meta.kind === 'file' ? { path: h.meta.path } : {}),
+          score: Number(h.score.toFixed(3)),
+          snippet: h.snippet
+        }))
+      };
+    }
+  },
+  'context.read': {
+    requiresSandbox: false,
+    description: 'Read a workspace file referenced by context.search (pass the path, optionally offset/limit lines).',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'file path' },
+        offset: { type: 'number', description: '0-based line (optional)' },
+        limit: { type: 'number', description: 'line count (optional)' }
+      },
+      required: ['path']
+    },
+    run: (a) => tools['fs.read'].run({ ...a, name: a.path })
+  },
+  'context.grep': {
+    requiresSandbox: false,
+    description: 'Regex-search this conversation history (user / assistant / tool text) and return matching lines with the role and run id.',
+    parameters: {
+      type: 'object',
+      properties: {
+        pattern: { type: 'string', description: 'JavaScript regular expression' },
+        flags: { type: 'string', description: 'regex flags: i, m, s, u (optional)' },
+        maxResults: { type: 'number', description: 'max matching lines (default 60)' }
+      },
+      required: ['pattern']
+    },
+    run: (a) => {
+      const pattern = String(a.pattern || '');
+      if (!pattern) return { error: '缺少 pattern' };
+      if (pattern.length > 300) return { error: '正则过长' };
+      let re;
+      try { re = new RegExp(pattern, String(a.flags || '').replace(/[^imsu]/g, '')); }
+      catch (e) { return { error: '正则无效：' + e.message }; }
+      const s = sessions.find(x => x.id === a.__scope) || cur();
+      const max = Math.max(1, Math.min(300, Number(a.maxResults) || 60));
+      const hits = [];
+      for (const en of (s && s.entries) || []) {
+        const text = en.text || (Array.isArray(en.steps) ? en.steps.map(st => st.think || '').join('\n') : '');
+        if (!text) continue;
+        const lines = String(text).split('\n');
+        for (let i = 0; i < lines.length; i++) {
+          re.lastIndex = 0;
+          if (!re.test(lines[i])) continue;
+          hits.push({ role: en.t, line: i + 1, text: lines[i].slice(0, 300), runId: en.runId || '' });
+          if (hits.length >= max) break;
+        }
+        if (hits.length >= max) break;
+      }
+      return { count: hits.length, matches: hits };
+    }
+  }
+};
+Object.assign(tools, contextTools);
+
+/* ---------- tool packs ---------- */
+const TOOL_PACKS = [
+  { id: 'core', name: '核心文件与计划', tools: ['fs.write', 'fs.read', 'fs.list', 'fs.glob', 'fs.grep', 'fs.edit', 'fs.rename', 'fs.mkdir', 'fs.delete', 'plan.update'] },
+  { id: 'web', name: '联网检索', tools: ['web.search', 'web.fetch'] },
+  { id: 'wasm', name: '轻量运行器', tools: ['wasm.sqlite', 'wasm.lua', 'wasm.python'] },
+  { id: 'sandbox', name: 'Linux 沙箱', tools: ['sandbox.hydrate', 'sandbox.exec', 'sandbox.list'] },
+  { id: 'context', name: '向量检索', tools: ['context.index', 'context.search', 'context.read', 'context.grep'] },
+  { id: 'pod', name: 'BrowserPod', tools: ['pod.exec', 'pod.write', 'pod.read', 'pod.install'] },
+  { id: 'integration', name: '集成与编排', tools: ['subagent.run', 'plugin.package'] }
+];
+function packsEnabled() {
+  return { core: true, web: true, wasm: true, sandbox: true, context: true, pod: false, integration: true, ...(settings.packs || {}) };
+}
+function applyToolPacks() {
+  const on = packsEnabled();
+  for (const pack of TOOL_PACKS) {
+    if (on[pack.id]) continue;
+    for (const t of pack.tools) delete tools[t];
+  }
+}
 
 /* ---------- capability gates (official plugins) ---------- */
 const ALL_TOOLS = { ...tools };
@@ -825,7 +1088,7 @@ const subagentTool = {
   run: async (a, signal) => {
     if (!models.hasUsableModel()) return { error: '未配置模型接口' };
     const reg = {};
-    for (const k of ['fs.read', 'fs.write', 'fs.list', 'fs.mkdir']) if (tools[k]) reg[k] = tools[k];
+    for (const k of ['fs.read', 'fs.write', 'fs.list', 'fs.mkdir', 'fs.glob', 'fs.grep', 'fs.edit', 'fs.rename']) if (tools[k]) reg[k] = tools[k];
     const model = models.createProvider({
       system: (a.role ? String(a.role) + '\n\n' : '') + '你是一个专注的子代理。完成分配给你的子任务，最后用简短结论汇报。',
       stream: false
@@ -848,11 +1111,14 @@ function applyCapabilityGates() {
   else delete tools['plugin.package'];
   if (plugins.isCapabilityEnabled('orchestrate')) tools['subagent.run'] = subagentTool;
   else delete tools['subagent.run'];
+  applyToolPacks();
+  tools['plan.update'] = planTool;
   const setEntry = (id, on) => { const el = $(id); if (el) el.style.display = on ? '' : 'none'; };
   setEntry('btn-partner', plugins.isCapabilityEnabled('mode.partner'));
   setEntry('btn-group-chat', false);
   setEntry('btn-editor', plugins.isCapabilityEnabled('editor'));
   setEntry('btn-term', plugins.isCapabilityEnabled('sandbox'));
+  setEntry('btn-pod', packsEnabled().pod);
   setEntry('btn-lab', ['wasm.sqlite', 'wasm.lua', 'wasm.python'].some(c => plugins.isCapabilityEnabled(c)));
   for (const b of document.querySelectorAll('#bottom-nav button')) {
     if (b.dataset.nav === 'editor') b.style.display = plugins.isCapabilityEnabled('editor') ? '' : 'none';
@@ -1300,13 +1566,19 @@ function initModelUI() {
     $('btn-expand').title = on ? '退出全屏' : '放大 / 全屏';
     if (on) input.focus();
   };
+  if ($('btn-plan')) $('btn-plan').onclick = () => {
+    settings.planMode = !settings.planMode;
+    localStorage.setItem(SET_KEY, JSON.stringify(settings));
+    updatePlanChip();
+    updateModeUI();
+  };
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     closeSheets();
     const c = document.querySelector('.composer');
     if (c && c.classList.contains('full')) { c.classList.remove('full'); $('btn-expand').textContent = '⤢'; }
   });
-  models.onChange(() => { syncLegacyModel(); renderModelConfig(); if (!$('model-sheet').hidden) renderModelSheet(); });
+  models.onChange(() => { syncLegacyModel(); renderModelConfig(); updateContextRing(); if (!$('model-sheet').hidden) renderModelSheet(); });
 }
 
 initModelUI();
@@ -1428,12 +1700,59 @@ function updateModeUI() {
   const s = cur();
   const label = s && s.kind === 'create' ? '创造' : s && s.kind === 'partner' ? '伙伴' : s && s.kind === 'group' ? '群聊' : '常规';
   const pill = $('s-mode');
-  if (pill) pill.textContent = label;
+  if (pill) pill.textContent = label + (settings.planMode ? ' · 计划' : '');
+  updatePlanChip();
   if (!input) return;
-  if (s && s.kind === 'create') input.placeholder = '描述要创造的插件、网页或应用，例如：做一个番茄钟插件';
+  if (settings.planMode) input.placeholder = '计划模式：描述目标，先出分步计划（不改文件）';
+  else if (s && s.kind === 'create') input.placeholder = '描述要创造的插件、网页或应用，例如：做一个番茄钟插件';
   else if (s && s.kind === 'partner') input.placeholder = '和伙伴聊聊，或让它帮你处理日常任务';
   else input.placeholder = '给 agent 一个任务，例如：在工作区写 index.html，然后用文件预览打开';
 }
+
+/* ---------- plan panel ---------- */
+function updatePlanChip() {
+  const b = $('btn-plan');
+  if (!b) return;
+  b.classList.toggle('on', !!settings.planMode);
+  b.title = settings.planMode ? '计划模式已开启：只调研与规划' : '计划模式：只调研与规划，不直接改动';
+}
+function renderPlanPanel() {
+  const panel = $('plan-panel');
+  if (!panel) return;
+  const s = cur();
+  const plan = s && s.plan;
+  if (!plan || !Array.isArray(plan.steps) || !plan.steps.length) { panel.hidden = true; return; }
+  panel.hidden = false;
+  const done = plan.steps.filter(x => x.status === 'completed').length;
+  $('plan-progress').textContent = done + '/' + plan.steps.length;
+  const list = $('plan-steps');
+  list.innerHTML = '';
+  for (const st of plan.steps) {
+    const li = document.createElement('li');
+    li.className = 'plan-step ' + st.status;
+    const icon = document.createElement('span');
+    icon.className = 'ps-icon';
+    icon.textContent = st.status === 'completed' ? '✓' : st.status === 'in_progress' ? '●' : '○';
+    const title = document.createElement('span');
+    title.className = 'ps-title';
+    title.textContent = st.title;
+    title.title = st.title;
+    const sel = document.createElement('select');
+    sel.className = 'ps-sel';
+    for (const [v, l] of [['pending', '待办'], ['in_progress', '进行中'], ['completed', '完成']]) {
+      const o = document.createElement('option');
+      o.value = v; o.textContent = l; o.selected = st.status === v;
+      sel.appendChild(o);
+    }
+    sel.onchange = () => { st.status = sel.value; saveSessions(); renderPlanPanel(); };
+    li.append(icon, title, sel);
+    list.appendChild(li);
+  }
+}
+if ($('plan-clear')) $('plan-clear').onclick = () => {
+  const s = cur();
+  if (s) { s.plan = null; saveSessions(); renderPlanPanel(); }
+};
 
 function initModes() {
   if ($('mode-sheet-close')) $('mode-sheet-close').onclick = closeSheets;
@@ -1580,7 +1899,7 @@ const PARTNER_DEFAULT_PROMPT = [
 
 function partnerRegistry() {
   const out = {};
-  for (const k of ['fs.read', 'fs.write', 'fs.list', 'fs.mkdir', 'fs.delete', 'web.search', 'web.fetch']) {
+  for (const k of ['fs.read', 'fs.write', 'fs.list', 'fs.mkdir', 'fs.delete', 'fs.glob', 'fs.grep', 'fs.edit', 'fs.rename', 'web.search', 'web.fetch', 'context.search', 'context.read', 'context.grep', 'plan.update']) {
     if (tools[k]) out[k] = tools[k];
   }
   return out;
@@ -1785,8 +2104,126 @@ function renderUsage() {
     '累计输出: ' + fmtNum(usage.completion || 0) + ' tokens\n' +
     '本会话输入: ' + fmtNum(su.prompt || 0) + ' · 输出: ' + fmtNum(su.completion || 0) + '\n' +
     '本会话运行: ' + (su.runs || 0) + ' 次';
+  const b = contextBreakdown(s);
+  const p = Math.min(100, Math.round(b.used / b.limit * 100));
+  if ($('u-ctx')) $('u-ctx').textContent = fmtNum(b.used) + ' / ' + fmtNum(b.limit);
+  if ($('u-ctx-pct')) $('u-ctx-pct').textContent = p + '%';
+  updateContextRing();
 }
 function fmtNum(n) { return n >= 1000000 ? (n / 1e6).toFixed(2) + 'M' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n); }
+
+/* ---------- context budget ---------- */
+function estimateTokens(text) {
+  const s = String(text || '');
+  if (!s) return 0;
+  let cjk = 0, ascii = 0;
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    if ((c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF) || (c >= 0xF900 && c <= 0xFAFF)) cjk++;
+    else if (c > 127) ascii += 2;
+    else ascii++;
+  }
+  return Math.ceil(cjk + ascii / 4);
+}
+function msgTokens(m) {
+  if (!m) return 0;
+  let t = estimateTokens(m.content || '');
+  if (m.toolCall) t += estimateTokens(m.toolCall.name) + estimateTokens(JSON.stringify(m.toolCall.args || {})) + 6;
+  return t + 4;
+}
+function toolSpecTokens(registry) {
+  try { return estimateTokens(JSON.stringify(toolSpecsFor(registry || tools).specs)); }
+  catch (e) { return 0; }
+}
+function contextLimit() {
+  const m = models.currentModel();
+  const raw = String((m && m.context) || '').trim();
+  const k = /^([\d.]+)\s*k$/i.exec(raw);
+  if (k) return Math.round(Number(k[1]) * 1024);
+  const n = Number(raw.replace(/[^\d]/g, ''));
+  return n >= 1000 ? n : 128000;
+}
+function contextBreakdown(s = cur()) {
+  const history = ((s && s.messages) || []).reduce((a, m) => a + msgTokens(m), 0);
+  const toolTok = toolSpecTokens(tools);
+  let sys = DEFAULT_SYSTEM;
+  if (s && s.kind === 'partner') sys += '\n' + (String($('m-partner-prompt') && $('m-partner-prompt').value || settings.partnerPrompt || ''));
+  else sys += '\n' + (String($('m-prompt') && $('m-prompt').value || settings.prompt || ''));
+  if (settings.planMode) sys += '\n计划模式：只调研与规划';
+  const system = estimateTokens(sys);
+  const output = (s && s.lastStats && s.lastStats.completion) || 0;
+  return { system, tools: toolTok, history, output, used: system + toolTok + history + output, limit: contextLimit() };
+}
+function updateContextRing() {
+  const ring = $('ctx-ring');
+  if (!ring) return;
+  const b = contextBreakdown();
+  const p = Math.min(100, Math.round(b.used / b.limit * 100));
+  ring.style.setProperty('--p', p);
+  ring.style.setProperty('--ring', p >= 90 ? 'var(--red)' : p >= 75 ? 'var(--amber)' : 'var(--accent)');
+  const label = $('ctx-ring-label');
+  if (label) label.textContent = p + '%';
+  ring.title = '上下文 ' + fmtNum(b.used) + ' / ' + fmtNum(b.limit) + ' tokens（' + p + '%）\n系统 ' +
+    fmtNum(b.system) + ' · 工具 ' + fmtNum(b.tools) + ' · 历史 ' + fmtNum(b.history) + ' · 输出 ' + fmtNum(b.output);
+}
+function fallbackSummary(list) {
+  const lines = [];
+  for (const m of list) {
+    const text = String(m.content || '').replace(/\s+/g, ' ').trim();
+    if (!text) continue;
+    const who = m.role === 'user' ? '用户' : m.role === 'tool' ? '工具' : m.toolCall ? '调用' : '助手';
+    lines.push(who + ': ' + text.slice(0, 160));
+    if (lines.length >= 20) break;
+  }
+  return lines.join('\n') || '（较早对话无可保留内容）';
+}
+async function summarizeMessages(list, signal) {
+  if (!models.hasUsableModel()) return '';
+  const text = list.map(m => {
+    if (m.role === 'tool') return '工具结果: ' + String(m.content || '').slice(0, 400);
+    if (m.toolCall) return '调用工具 ' + m.toolCall.name + ' ' + JSON.stringify(m.toolCall.args || {});
+    return (m.role === 'user' ? '用户' : '助手') + ': ' + String(m.content || '').slice(0, 1200);
+  }).join('\n');
+  const prov = models.createProvider({ stream: false, system: '你是对话摘要器。用简洁中文分点总结较早的对话，保留用户目标、已完成的修改、关键文件/命令与结论。不超过 500 字。' });
+  const r = await prov.next([{ role: 'user', content: text.slice(-16000) }], {}, signal);
+  return r && r.type === 'final' ? String(r.content || '').trim() : '';
+}
+async function maybeCompressContext(s, signal, force = false) {
+  if (!s || !Array.isArray(s.messages) || s.messages.length < 10) return false;
+  const b = contextBreakdown(s);
+  const threshold = force ? 0.5 : 0.78;
+  if (b.used < b.limit * threshold) return false;
+  let idx = s.messages.length - 12;
+  while (idx > 0 && s.messages[idx].role !== 'user') idx++;
+  if (idx <= 0) return false;
+  const older = s.messages.slice(0, idx);
+  const recent = s.messages.slice(idx);
+  let summary = '';
+  try { summary = await summarizeMessages(older, signal); } catch (e) { summary = ''; }
+  if (!summary) summary = fallbackSummary(older);
+  compressBackups.set(s.id, s.messages);
+  s.messages = [
+    { role: 'user', content: '[较早对话已压缩] 摘要：\n' + summary },
+    { role: 'assistant', content: '收到，我会基于摘要继续。' },
+    ...recent
+  ];
+  s.compressedAt = Date.now();
+  saveSessions();
+  addSystem('上下文已压缩：保留最近 ' + recent.length + ' 条，较早内容转为摘要。', { restore: true, sid: s.id });
+  updateContextRing();
+  return true;
+}
+const compressBackups = new Map();
+function restoreCompressed(sid) {
+  const s = sessions.find(x => x.id === (sid || currentId));
+  const backup = s && compressBackups.get(s.id);
+  if (!s || !backup) { addSystem('没有可恢复的压缩备份（刷新页面后失效）。'); return; }
+  s.messages = backup;
+  compressBackups.delete(s.id);
+  saveSessions();
+  addSystem('已恢复压缩前的上下文。', { sid: s.id });
+  updateContextRing();
+}
 
 /* ---------- detail card ---------- */
 let detailTimer = null, detailStart = 0;
@@ -1845,6 +2282,13 @@ $('u-reset-all').onclick = () => {
   usage = { prompt: 0, completion: 0, total: 0, runs: 0 };
   for (const s of sessions) s.usage = { prompt: 0, completion: 0, total: 0, runs: 0 };
   saveUsage(); saveSessions(); renderUsage();
+};
+if ($('u-compress')) $('u-compress').onclick = async () => {
+  const s = cur();
+  addSystem('正在压缩上下文…');
+  const ok = await maybeCompressContext(s, null, true);
+  if (!ok) addSystem('当前上下文还不需要压缩（或历史太短）。');
+  renderUsage();
 };
 
 /* ---------- markdown ---------- */
@@ -1952,6 +2396,13 @@ function makeEntry(entry) {
       b.onclick = () => regenerate(entry);
       n.appendChild(b);
     }
+    if (entry.restore) {
+      const b = document.createElement('button');
+      b.textContent = '撤销压缩';
+      b.style.marginLeft = '8px';
+      b.onclick = () => restoreCompressed(entry.sid || currentId);
+      n.appendChild(b);
+    }
     return n;
   }
   const n = document.createElement('details');
@@ -2021,6 +2472,8 @@ function rebuild() {
   transcript.innerHTML = '';
   for (const e of cur().entries) appendEntry(e);
   updateModeUI();
+  try { renderPlanPanel(); } catch (e) {}
+  try { updateContextRing(); } catch (e) {}
 }
 
 /* ---------- message context menu ---------- */
@@ -2302,6 +2755,13 @@ async function buildSystemPrompt() {
     return parts.join('\n\n');
   }
   const parts = [DEFAULT_SYSTEM];
+  parts.push('对于包含多个步骤的任务，先调用 plan.update 列出简短步骤，并在执行过程中同步更新每一步的状态。');
+  if (settings.planMode) parts.push([
+    '## 计划模式',
+    '当前处于计划模式：只做调研与规划，不要修改文件或执行破坏性命令。',
+    '先用只读工具（fs.read / fs.list / fs.glob / fs.grep / web.*）了解现状，然后调用 plan.update 写出分步骤计划，每一步要具体、可执行。',
+    '最后用一段话说明方案、取舍与风险。用户确认后再执行；除非用户明确要求，否则不要调用 fs.write / fs.edit / fs.delete / fs.rename / sandbox.exec / pod.exec。'
+  ].join('\n'));
   const custom = String($('m-prompt').value || '').trim();
   if (custom) parts.push('## 用户自定义提示词\n' + custom.slice(0, 12000));
   if (creating) parts.push(creationPrompt());
@@ -2390,14 +2850,21 @@ async function startRun(task, opts = {}) {
   pruneSnaps();
   saveSessions();
   startDetail();
+  updateContextRing();
   let live = null;
   let finalStats = null;
   try {
+    try { await maybeCompressContext(s, ctrl.signal); } catch (e) { /* compression is best-effort */ }
     const model = opts.model || await currentProvider();
     const baseReg = opts.registry || (s.kind === 'partner' ? partnerRegistry() : tools);
     const registry = { ...baseReg };
     if (s.kind === 'create' || settings.creation) registry['plugin.package'] = pluginPackageTool;
     else delete registry['plugin.package'];
+    if (settings.planMode) {
+      const allowed = new Set(['fs.read', 'fs.list', 'fs.glob', 'fs.grep', 'web.search', 'web.fetch', 'context.index', 'context.search', 'context.read', 'context.grep', 'wasm.sqlite', 'wasm.lua', 'wasm.python', 'sandbox.list', 'sandbox.hydrate', 'plan.update']);
+      for (const k of Object.keys(registry)) if (!allowed.has(k)) delete registry[k];
+      registry['plan.update'] = planTool;
+    }
     const h = new Harness({
       model,
       history: s.messages || [],
@@ -2478,6 +2945,7 @@ async function startRun(task, opts = {}) {
       finalStats.attempts = model.attempts;
     }
     s.messages = r.messages || s.messages;
+    s.lastStats = r.stats || null;
     addUsage(r.stats, s.id);
     let finalEntry = null;
     if (live) {
@@ -2552,6 +3020,32 @@ function renderToolList() {
 }
 renderToolList();
 
+/* ---------- tool pack toggles ---------- */
+function renderPackList() {
+  const box = $('pack-list');
+  if (!box) return;
+  const on = packsEnabled();
+  box.innerHTML = '';
+  for (const pack of TOOL_PACKS) {
+    const row = document.createElement('label');
+    row.className = 'check';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = !!on[pack.id];
+    cb.onchange = () => {
+      settings.packs = { ...(settings.packs || {}), [pack.id]: cb.checked };
+      localStorage.setItem(SET_KEY, JSON.stringify(settings));
+      applyCapabilityGates();
+      renderToolList();
+    };
+    const span = document.createElement('span');
+    span.textContent = pack.name;
+    row.append(cb, span);
+    box.appendChild(row);
+  }
+}
+renderPackList();
+
 $('btn-demo').onclick = () => startRun('演示：缓存写入 → 沙箱执行', {
   model: new ScriptedModel(scriptedPlan()), skipApproval: true
 });
@@ -2582,6 +3076,12 @@ function buildComposerMenu() {
   if (plugins.isCapabilityEnabled('editor')) add('代码编辑器', () => openEditor());
   if (['wasm.sqlite', 'wasm.lua', 'wasm.python'].some(c => plugins.isCapabilityEnabled(c))) add('轻量运行器', () => openLab());
   if (cur().kind === 'create' && plugins.isCapabilityEnabled('orchestrate')) add('多角色群聊', () => openGroupChat());
+  add(settings.planMode ? '✓ 计划模式' : '计划模式', () => {
+    settings.planMode = !settings.planMode;
+    localStorage.setItem(SET_KEY, JSON.stringify(settings));
+    updatePlanChip(); updateModeUI();
+  });
+  if (packsEnabled().pod) add('BrowserPod 终端', () => openPod());
   add('插件面板', () => openSettingsTab('plugins'));
   add('更换模型', () => openModelSheet());
   if (plugins.isCapabilityEnabled('ui.details')) add('调用详情', () => { const c = $('detail-card'); if (c.hidden) { showDetail(); if (c.hidden) addSystem('请先在 设置 → 外观 开启详情卡片，并确认「调用详情」系统插件已启用。'); } else c.hidden = true; });
@@ -2631,7 +3131,7 @@ input.addEventListener('keydown', (e) => {
 
 /* ---------- drawers / nav ---------- */
 const overlay = $('overlay');
-const drawers = ['drawer', 'files', 'editor', 'lab', 'plugin-run', 'group-chat'];
+const drawers = ['drawer', 'files', 'editor', 'lab', 'pod', 'plugin-run', 'group-chat'];
 function closeAll() {
   stopPlugin();
   for (const id of drawers) $(id).classList.remove('open');
@@ -2676,6 +3176,51 @@ function openTerm() {
   $('term').classList.add('open');
   $('term-cmd').focus();
 }
+let podStarted = false;
+function podPrint(t) {
+  const el = $('pod-out');
+  if (!el) return;
+  const prev = el.textContent === '就绪（尚未启动）。' ? '' : el.textContent + '\n';
+  el.textContent = prev + String(t);
+  el.scrollTop = el.scrollHeight;
+}
+async function podRunCmd(cmd) {
+  cmd = String(cmd || '').trim();
+  if (!cmd) return;
+  podPrint('$ ' + cmd);
+  try {
+    const r = await browserpod.exec(cmd);
+    podPrint(r.output || '（无输出）');
+    if (r.exit) podPrint('[exit ' + r.exit + ']');
+  } catch (e) {
+    podPrint('错误: ' + ((e && e.message) || e));
+  }
+}
+async function openPod() {
+  if (!packsEnabled().pod) {
+    addSystem('BrowserPod 已在 设置 → 工具 的工具包中关闭，开启后可用。');
+    openSettingsTab('tools');
+    return;
+  }
+  show($('pod'));
+  if (!podStarted) {
+    podStarted = true;
+    podPushFirst();
+  }
+}
+function podPushFirst() {
+  podPrint('启动 BrowserPod（首次需要几秒）…');
+  podRunCmd('node -v && bash --version | head -1');
+}
+if ($('btn-pod')) $('btn-pod').onclick = () => openPod();
+if ($('pod-close')) $('pod-close').onclick = closeAll;
+if ($('pod-cmd')) $('pod-cmd').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.shiftKey) return;
+  e.preventDefault();
+  const v = e.target.value;
+  e.target.value = '';
+  podRunCmd(v);
+});
 function openConv() {
   $('sidebar').classList.toggle('open');
   overlay.classList.toggle('show', $('sidebar').classList.contains('open'));
@@ -2882,58 +3427,109 @@ async function changeViewScope(id) {
   await renderEditorTree();
 }
 
+const expandedDirs = new Set();
+function fileActions(f, moreEl) {
+  const r = moreEl ? moreEl.getBoundingClientRect() : { left: 20, bottom: 80 };
+  if (f.kind === 'dir') {
+    openActionMenu(r.left, r.bottom + 4, [
+      { label: '展开 / 收起', run: () => { if (expandedDirs.has(f.path)) expandedDirs.delete(f.path); else expandedDirs.add(f.path); renderFiles(); } },
+      { label: '打包下载', run: () => downloadFolder(f.path) },
+      { label: '重命名', run: () => renameFile(f.path) },
+      { sep: true },
+      { label: '删除文件夹', run: () => removeFile(f.path, true) }
+    ]);
+  } else {
+    openActionMenu(r.left, r.bottom + 4, [
+      { label: '编辑', run: () => { openEditor(); openInEditor(f.path); } },
+      { label: '预览', run: () => previewFile(f.path) },
+      { label: '与上一版本对比', run: () => diffFile(f.path) },
+      { sep: true },
+      { label: '重命名', run: () => renameFile(f.path) },
+      { label: '下载', run: () => downloadFile(f.path) },
+      { sep: true },
+      { label: '删除文件', run: () => removeFile(f.path) }
+    ]);
+  }
+}
+function treeRow(f, depth) {
+  const row = document.createElement('div');
+  row.className = 'ft-row' + (f.kind === 'dir' ? ' dir' : '');
+  row.style.paddingLeft = (5 + depth * 13) + 'px';
+  const caret = document.createElement('span');
+  caret.className = 'ft-caret';
+  caret.textContent = f.kind === 'dir' ? (expandedDirs.has(f.path) ? '▾' : '▸') : '';
+  const nm = document.createElement('span');
+  nm.className = 'ft-name';
+  nm.textContent = f.name + (f.kind === 'dir' ? '/' : '');
+  nm.title = f.path;
+  row.append(caret, nm);
+  if (f.kind !== 'dir') {
+    const ext = document.createElement('span');
+    ext.className = 'ext';
+    ext.textContent = (f.name.split('.').pop() || '').slice(0, 4);
+    row.appendChild(ext);
+  }
+  const more = document.createElement('button');
+  more.className = 'file-more';
+  more.textContent = '…';
+  more.title = '更多操作';
+  more.onclick = (e) => { e.stopPropagation(); fileActions(f, more); };
+  row.appendChild(more);
+  if (f.kind === 'dir') {
+    row.onclick = () => {
+      browseDir = f.path;
+      const search = $('ws-search');
+      if (search && search.value) {
+        search.value = '';
+        expandedDirs.add(f.path);
+      } else if (expandedDirs.has(f.path)) expandedDirs.delete(f.path);
+      else expandedDirs.add(f.path);
+      renderPath(); renderFiles();
+    };
+  } else {
+    row.onclick = () => previewFile(f.path);
+    row.ondblclick = () => { openEditor(); openInEditor(f.path); };
+  }
+  row.oncontextmenu = (e) => { e.preventDefault(); fileActions(f, more); };
+  return row;
+}
+async function renderTreeInto(container, dir, depth) {
+  let items = [];
+  try { items = await workspace.list(dir, viewScope); } catch (e) { return; }
+  items.sort((a, b) => a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === 'dir' ? -1 : 1);
+  for (const f of items) {
+    container.appendChild(treeRow(f, depth));
+    if (f.kind === 'dir' && expandedDirs.has(f.path)) {
+      const kids = document.createElement('div');
+      kids.className = 'ft-children';
+      container.appendChild(kids);
+      await renderTreeInto(kids, f.path, depth + 1);
+    }
+  }
+}
 async function renderFiles() {
   const box = $('ws-files');
-  box.textContent = '读取中…';
+  if (!box) return;
   renderPath();
+  const q = (($('ws-search') && $('ws-search').value) || '').trim().toLowerCase();
+  box.textContent = '读取中…';
   try {
-    const items = await workspace.list(browseDir, viewScope);
-    box.innerHTML = '';
-    if (!items.length) {
-      box.innerHTML = '<div class="muted">' + (viewScope === currentId ? (browseDir ? '这个文件夹是空的。' : '当前工作区为空，可以上传/新建文件或文件夹，或让 agent 写入。') : '这个对话的工作区为空。') + '</div>';
+    if (q) {
+      const all = await workspace.listAll('', viewScope);
+      const hits = all.filter(f => f.path.toLowerCase().includes(q)).slice(0, 400);
+      box.innerHTML = '';
+      if (!hits.length) { box.innerHTML = '<div class="muted">没有匹配的文件。</div>'; return; }
+      const head = document.createElement('div');
+      head.className = 'muted';
+      head.textContent = hits.length + ' 个结果';
+      box.appendChild(head);
+      for (const f of hits) box.appendChild(treeRow(f, 0));
       return;
     }
-    for (const f of items) {
-      const d = document.createElement('div');
-      d.className = 'file-item' + (f.kind === 'dir' ? ' dir' : '');
-      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = f.name + (f.kind === 'dir' ? '/' : ''); nm.title = f.path;
-      if (f.kind === 'dir') {
-        nm.onclick = () => { browseDir = f.path; renderPath(); renderFiles(); hidePreview($('file-preview')); };
-        const more = document.createElement('button');
-        more.className = 'file-more'; more.textContent = '…'; more.title = '更多操作';
-        more.onclick = (e) => {
-          e.stopPropagation();
-          const r = more.getBoundingClientRect();
-          openActionMenu(r.left, r.bottom + 4, [
-            { label: '打包下载', run: () => downloadFolder(f.path) },
-            { label: '重命名', run: () => renameFile(f.path) },
-            { sep: true },
-            { label: '删除文件夹', run: () => removeFile(f.path, true) }
-          ]);
-        };
-        d.append(nm, more);
-      } else {
-        const ext = document.createElement('span'); ext.className = 'ext'; ext.textContent = (f.name.split('.').pop() || '').slice(0, 4);
-        const sz = document.createElement('span'); sz.className = 'muted'; sz.textContent = humanSize(f.size);
-        const more = document.createElement('button');
-        more.className = 'file-more'; more.textContent = '…'; more.title = '更多操作';
-        more.onclick = (e) => {
-          e.stopPropagation();
-          const r = more.getBoundingClientRect();
-          openActionMenu(r.left, r.bottom + 4, [
-            { label: '编辑', run: () => { openEditor(); openInEditor(f.path); } },
-            { label: '预览', run: () => previewFile(f.path) },
-            { label: '与上一版本对比', run: () => diffFile(f.path) },
-            { sep: true },
-            { label: '重命名', run: () => renameFile(f.path) },
-            { label: '下载', run: () => downloadFile(f.path) },
-            { sep: true },
-            { label: '删除文件', run: () => removeFile(f.path) }
-          ]);
-        };
-        d.append(nm, ext, sz, more);
-      }
-      box.appendChild(d);
+    box.innerHTML = '';
+    await renderTreeInto(box, '', 0);
+    if (!box.children.length) {
+      box.innerHTML = '<div class="muted">' + (viewScope === currentId ? '当前工作区为空，可以上传/新建文件或文件夹，或让 agent 写入。' : '这个对话的工作区为空。') + '</div>';
     }
   } catch (e) { box.textContent = '读取失败: ' + (e.message || e); }
 }
@@ -3080,6 +3676,7 @@ async function previewFile(name) {
 }
 
 $('ws-refresh').onclick = () => renderFiles();
+if ($('ws-search')) $('ws-search').addEventListener('input', () => renderFiles());
 $('ws-up').onclick = () => {
   const parts = browseDir.split('/').filter(Boolean);
   parts.pop();
@@ -3165,6 +3762,79 @@ async function ensureCodeMirror() {
   })();
   return cmLoading;
 }
+/* ---------- editor AI ---------- */
+let edAiBackup = null;
+let edAiBusy = false;
+function editorSelection() {
+  try { if (cmEditor && typeof cmEditor.getSelection === 'function') return String(cmEditor.getSelection() || ''); } catch (e) {}
+  const ta = $('ed-text');
+  if (ta && document.activeElement === ta) return ta.value.slice(ta.selectionStart, ta.selectionEnd);
+  return '';
+}
+function setEdAiStatus(t) { const el = $('ed-ai-status'); if (el) el.textContent = t; }
+async function runEditorAI() {
+  if (edAiBusy) return;
+  const name = $('ed-name').value.trim();
+  const instruction = $('ed-ai-input').value.trim();
+  if (!name) { setEdAiStatus('先打开或新建一个文件。'); return; }
+  if (!instruction) { setEdAiStatus('写一句修改指令，例如：重置为 TypeScript。'); return; }
+  if (!models.hasUsableModel()) { setEdAiStatus('先在设置里配置模型。'); return; }
+  const before = editorValue();
+  const sel = editorSelection();
+  const useSelection = !!(sel && sel.trim());
+  const target = useSelection ? sel : before;
+  if (!target.trim()) { setEdAiStatus('文件为空。'); return; }
+  edAiBusy = true;
+  const btn = $('ed-ai-run');
+  if (btn) btn.disabled = true;
+  setEdAiStatus('生成中…');
+  try {
+    const prov = models.createProvider({
+      stream: false,
+      system: [
+        '你是一个代码编辑助手。根据指令修改给定内容。',
+        '只输出修改后的完整内容，不要 markdown 代码块，不要解释，不要省略未修改的部分。',
+        '保持原有代码风格与行为，除非指令要求改变。'
+      ].join('\n')
+    });
+    const prompt = '文件：' + name + '\n指令：' + instruction + '\n\n当前' + (useSelection ? '选区' : '文件') + '内容：\n' + target;
+    const r = await prov.next([{ role: 'user', content: prompt }], {}, null);
+    let out = r && r.type === 'final' ? String(r.content || '') : '';
+    out = out.replace(/^```[a-zA-Z0-9#+-]*\s*\n?/, '').replace(/\n?```\s*$/, '');
+    if (!out.trim()) throw new Error('模型没有返回内容');
+    edAiBackup = before;
+    editorSetValue(useSelection ? before.replace(sel, out) : out);
+    setEdAiStatus('已应用（' + (useSelection ? '选区' : '整文件') + '），记得点保存；可点撤销。');
+  } catch (e) {
+    setEdAiStatus('失败：' + ((e && e.message) || e));
+  } finally {
+    edAiBusy = false;
+    if (btn) btn.disabled = false;
+  }
+}
+if ($('ed-ai-toggle')) $('ed-ai-toggle').onclick = () => {
+  const p = $('ed-ai');
+  if (!p) return;
+  p.classList.toggle('open');
+  if (p.classList.contains('open')) $('ed-ai-input').focus();
+};
+if ($('ed-ai-close')) $('ed-ai-close').onclick = () => $('ed-ai').classList.remove('open');
+if ($('ed-ai-run')) $('ed-ai-run').onclick = () => runEditorAI();
+if ($('ed-ai-ts')) $('ed-ai-ts').onclick = () => {
+  $('ed-ai-input').value = '把这个文件重置为 TypeScript：补齐类型、保持行为不变、去掉仅 JS 可用的写法。';
+  runEditorAI();
+};
+if ($('ed-ai-undo')) $('ed-ai-undo').onclick = () => {
+  if (edAiBackup == null) { setEdAiStatus('没有可撤销的 AI 修改。'); return; }
+  editorSetValue(edAiBackup);
+  edAiBackup = null;
+  setEdAiStatus('已撤销 AI 修改。');
+};
+if ($('ed-ai-input')) $('ed-ai-input').addEventListener('focus', () => {
+  const el = $('ed-ai-scope');
+  if (el) el.textContent = editorSelection().trim() ? '选区' : '整文件';
+});
+
 async function renderEditorTree() {
   const box = $('ed-files');
   box.innerHTML = '';
@@ -3388,11 +4058,13 @@ function renderSkills() {
   for (const s of list) {
     const d = document.createElement('div'); d.className = 'mcp-item';
     const row = document.createElement('div'); row.className = 'row1';
-    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.name;
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.name + (s.builtin ? ' · 内置' : '');
     const use = document.createElement('button'); use.textContent = '插入';
     use.onclick = () => { input.value = '/' + s.name + ' '; input.focus(); };
     const del = document.createElement('button'); del.textContent = '删';
+    if (s.builtin) { del.disabled = true; del.title = '内置 skill 不可删除'; }
     del.onclick = async () => {
+      if (s.builtin) return;
       if (!confirm('删除 skill ' + s.name + '?')) return;
       await skills.deleteSkill(s.id);
       renderSkills();

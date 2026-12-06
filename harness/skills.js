@@ -4,8 +4,78 @@
 
 const LS_KEY = 'agent-skills';
 
+// Built-in skills are never stored in OPFS; they are always available and
+// cannot be deleted. Imported skills live in localStorage + OPFS.
+export const BUILTIN_SKILLS = [
+  {
+    id: 'builtin-plugin-dev',
+    name: 'plugin-dev',
+    builtin: true,
+    description: '开发 Harness 单文件插件（plugin.json + index.html），声明权限并打包。',
+    prompt: [
+      '你负责开发 Harness 插件。插件是单文件 HTML + plugin.json，运行在无同源权限的沙箱 iframe 中。',
+      '步骤：1) 明确功能与所需权限（storage/fs:read/fs:write/clipboard/notify/agent）；2) 在工作区写 index.html，界面自包含、手机可用；3) 通过宿主 postMessage RPC 调用权限内能力；4) 说明安装方式与权限。',
+      '不要请求超出功能所需的权限，不要内联远程脚本。'
+    ].join('\n')
+  },
+  {
+    id: 'builtin-web-builder',
+    name: 'web-builder',
+    builtin: true,
+    description: '从零构建精致、可用的网页 / 单页应用，含响应式与动效。',
+    prompt: [
+      '你负责构建网页与单页应用。先确认目标用户、核心交互与风格，再动手。',
+      '要求：语义化 HTML、移动优先的响应式布局、可访问性（键盘/对比度）、克制的动效、真实内容而非占位符。',
+      '优先单文件或少量文件，便于在工作区预览；完成后用文件预览自检，并说明如何运行。'
+    ].join('\n')
+  },
+  {
+    id: 'builtin-data-analysis',
+    name: 'data-analysis',
+    builtin: true,
+    description: '分析工作区中的数据文件，计算指标并给出结论与图表建议。',
+    prompt: [
+      '你负责数据分析。先用 fs.list/fs.read 查看数据结构，确认字段、类型与缺失值，再计算。',
+      '需要计算时优先用 wasm.python（pandas 可用）或 wasm.sqlite；把中间结果写入工作区。',
+      '输出：关键指标、异常点、可执行结论；不要编造数据，明确说明假设与样本量。'
+    ].join('\n')
+  },
+  {
+    id: 'builtin-doc-writer',
+    name: 'doc-writer',
+    builtin: true,
+    description: '撰写结构化的技术文档、README、报告或方案。',
+    prompt: [
+      '你负责文档写作。先明确读者、目的与篇幅，再列出结构。',
+      '要求：先结论后细节，标题层级清晰，代码块标注语言，避免空话与重复；必要时给出示例与检查清单。',
+      '文档写入工作区（.md），并在结尾给出下一步建议。'
+    ].join('\n')
+  },
+  {
+    id: 'builtin-code-review',
+    name: 'code-review',
+    builtin: true,
+    description: '审查工作区代码：正确性、边界、安全、性能与可维护性。',
+    prompt: [
+      '你负责代码审查。先用 fs.glob/fs.grep/fs.read 了解改动范围，再逐项检查。',
+      '关注：正确性与边界条件、错误处理、安全（注入/泄漏/权限）、性能热点、可维护性与测试缺口。',
+      '按严重程度输出问题，每条给出文件:行号、原因与修复建议；不要提出与本次改动无关的大重构。'
+    ].join('\n')
+  }
+];
+
 export function listSkills() {
-  try { return JSON.parse(localStorage.getItem(LS_KEY) || '[]'); } catch (e) { return []; }
+  let stored = [];
+  try { stored = JSON.parse(localStorage.getItem(LS_KEY) || '[]'); } catch (e) { stored = []; }
+  if (!Array.isArray(stored)) stored = [];
+  return [...BUILTIN_SKILLS, ...stored];
+}
+
+function storedSkills() {
+  try {
+    const a = JSON.parse(localStorage.getItem(LS_KEY) || '[]');
+    return Array.isArray(a) ? a : [];
+  } catch (e) { return []; }
 }
 
 function saveSkills(arr) {
@@ -119,14 +189,15 @@ export async function importZip(file) {
     prompt: body.trim(),
     hasTools
   };
-  const all = listSkills();
+  const all = storedSkills();
   all.push(skill);
   saveSkills(all);
   return skill;
 }
 
 export async function deleteSkill(id) {
-  saveSkills(listSkills().filter(s => s.id !== id));
+  if (BUILTIN_SKILLS.some(s => s.id === id)) return;
+  saveSkills(storedSkills().filter(s => s.id !== id));
   try {
     const root = await navigator.storage.getDirectory();
     const skills = await root.getDirectoryHandle('agent-skills', { create: false });
