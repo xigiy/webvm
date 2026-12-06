@@ -113,6 +113,11 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   .code-block.collapsed > pre { display: none; }
   .code-block > pre { margin: 0; border: 0; border-radius: 0; max-height: 340px; }
   .bubble code { background: var(--inline-code); padding: 1px 4px; border-radius: 4px; font: 12px ui-monospace, monospace; }
+  /* ---------- fallback mode banner ---------- */
+  .fallback-banner { display: flex; align-items: center; gap: 8px; max-width: 880px; margin: 0 auto 10px; padding: 7px 11px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--card); font-size: 12px; }
+  .fallback-banner[hidden] { display: none; }
+  .fallback-banner .fb-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); flex: 0 0 8px; }
+  .fallback-banner button { padding: 3px 10px; font-size: 11px; border-radius: 6px; }
   /* ---------- theme picker ---------- */
   .theme-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 8px 0 10px; }
   .theme-card { border: 1px solid var(--line-2); border-radius: 10px; padding: 9px; background: var(--card); cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
@@ -596,7 +601,15 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
       <button id="btn-pod" class="icon desk-only" style="display:none">Pod</button>
       <button id="btn-settings" class="icon">设置</button>
     </div>
-    <div class="chat"><div class="wrap" id="transcript"></div></div>
+    <div class="chat">
+      <div class="fallback-banner" id="fallback-banner" hidden>
+        <span class="fb-dot"></span><b>保底模式</b>
+        <span class="muted">免费模型 · 严格限流</span>
+        <span class="grow"></span>
+        <button id="fb-add-key">填入 API key</button>
+      </div>
+      <div class="wrap" id="transcript"></div>
+    </div>
     <div class="composer">
       <div class="detail-card" id="detail-card" hidden>
         <span class="dc-time" id="dc-time">0.0s</span>
@@ -960,6 +973,9 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     <label>货币符号</label>
     <input id="m-currency" placeholder="¥">
   </div>
+  <div class="muted" style="margin-top:18px;border-top:1px solid var(--line);padding-top:10px">
+    免费层由 <a href="https://kilo.ai" target="_blank" rel="noopener">Kilo Gateway</a> 提供。保底模式无需 API key，但有严格限流与任务范围限制。
+  </div>
 </aside>
 
 <div class="term" id="term">
@@ -1063,6 +1079,8 @@ import { createEditor } from './editor.js?v=19';
 import { ContextIndex } from './context-index.js?v=1';
 import { browserpod, browserpodTools } from './browserpod.js?v=1';
 import { browserTools } from './browser-tools.js?v=1';
+import { fallbackLimiter, RateLimitError } from './fallback.js?v=1';
+const modelsIsFallback = () => models.isFallbackActive();
 
 Object.assign(tools, webTools);
 Object.assign(tools, wasmTools);
@@ -1528,6 +1546,39 @@ if ($('m-theme-import')) $('m-theme-import').onclick = () => {
     applyTheme(); renderThemePicker(); syncColorInputs();
   } catch (e) { alert('主题分享码无效：' + ((e && e.message) || e)); }
 };
+
+/* ---------- fallback mode UI ---------- */
+const FB_NOTICE_KEY = 'ha-fallback-notice';
+function updateFallbackUI() {
+  const banner = $('fallback-banner');
+  if (!banner) return;
+  const active = modelsIsFallback();
+  banner.hidden = !active;
+  if (active && !localStorage.getItem(FB_NOTICE_KEY)) {
+    localStorage.setItem(FB_NOTICE_KEY, '1');
+    showFallbackIntro();
+  }
+}
+function showFallbackIntro() {
+  const box = document.createElement('div');
+  box.className = 'sheet-backdrop';
+  box.style.zIndex = '120';
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+  sheet.style.cssText = 'z-index:121;left:50%;transform:translateX(-50%);padding:16px;max-width:520px;width:92vw';
+  sheet.innerHTML = '<h3 style="margin-top:0">保底模式说明</h3>' +
+    '<div style="font-size:13px;line-height:1.7;color:var(--text)">当前使用免费保底模型（无需 key）。有严格限流，适合单文件修改和快速问答，不适合多步骤任务，可能中途中断。建议配置自己的 API key 或启用本地模型。</div>' +
+    '<div class="btn-row" style="justify-content:flex-end"><button id="fb-intro-later">知道了</button><button id="fb-intro-key" class="primary">填入 API key</button></div>';
+  document.body.appendChild(box); document.body.appendChild(sheet);
+  const close = () => { box.remove(); sheet.remove(); };
+  $('fb-intro-later').onclick = close;
+  $('fb-intro-key').onclick = () => { close(); try { openSettings(); openSettingsTab('model'); } catch (e) {} };
+  box.onclick = close;
+}
+if ($('fb-add-key')) $('fb-add-key').onclick = () => { try { openSettings(); openSettingsTab('model'); } catch (e) {} };
+updateFallbackUI();
+// React immediately when the user adds a key or enables a local model.
+try { models.onChange(() => updateFallbackUI()); } catch (e) {}
 
 /* ---------- model registry UI ---------- */
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2926,6 +2977,14 @@ function makeEntry(entry) {
       b.onclick = () => restoreCompressed(entry.sid || currentId);
       n.appendChild(b);
     }
+    if (entry.keyButton) {
+      const b = document.createElement('button');
+      b.textContent = '填入 API key';
+      b.className = 'primary';
+      b.style.marginLeft = '8px';
+      b.onclick = () => { try { openSettings(); openSettingsTab('model'); } catch (e) {} };
+      n.appendChild(b);
+    }
     return n;
   }
   const n = document.createElement('details');
@@ -3267,6 +3326,13 @@ function creationPrompt() {
     '- 也可以直接在工作区创建网页文件，并用编辑器预览。'
   ].join('\n');
 }
+const FALLBACK_SYSTEM_APPEND = [
+  '## 保底模式限制',
+  '当前使用免费保底模型，有严格的轮次与限流约束。',
+  '任务范围严格限定为：单文件修改 / 单文件生成 / 简短问答。',
+  '拒绝多文件重构、跨模块改动或大规模代码库改造的建议；遇到这类请求请说明超出保底模式能力，建议用户配置自己的 API key。',
+  '优先用最少工具调用直接完成任务，最终回答保持简短。'
+].join('\n');
 async function buildSystemPrompt() {
   const s = cur();
   const creating = settings.creation || !!(s && s.kind === 'create');
@@ -3311,6 +3377,7 @@ async function buildSystemPrompt() {
       if (memParts.length) parts.push('## 自动记忆（来自工作区，仅供参考）\n' + memParts.join('\n\n'));
     } catch (e) { /* memory load is best-effort */ }
   }
+  if (modelsIsFallback()) parts.push(FALLBACK_SYSTEM_APPEND);
   return parts.join('\n\n');
 }
 async function currentProvider() {
@@ -3439,8 +3506,46 @@ async function startRun(task, opts = {}) {
   try {
     try { await maybeCompressContext(s, ctrl.signal); } catch (e) { /* compression is best-effort */ }
     const model = opts.model || await currentProvider();
+    // If fallback failed to discover any model (network/CORS/empty list), stop
+    // early with a clear message instead of a blank screen.
+    if (modelsIsFallback() && model && model.init) {
+      try {
+        await model.init();
+        if (model.initError) {
+          addSystem('当前无可用模型，请配置 API key（免费模型列表不可用）。', { sid: s.id, keyButton: true });
+          throw new Error('当前无可用模型，请配置 API key');
+        }
+      } catch (err) {
+        if (err && err.message === '当前无可用模型，请配置 API key') throw err;
+        addSystem('当前无可用模型，请配置 API key。', { sid: s.id, keyButton: true });
+        throw err;
+      }
+    }
     const baseReg = opts.registry || (s.kind === 'partner' ? partnerRegistry() : tools);
     const registry = { ...baseReg };
+    // Fallback mode: cap every tool result at 200 lines before it re-enters the
+    // context, to stay within the tight limits of the free model.
+    if (modelsIsFallback()) {
+      for (const k of Object.keys(registry)) {
+        const def = registry[k];
+        if (!def || typeof def.run !== 'function') continue;
+        const orig = def.run;
+        registry[k] = {
+          ...def,
+          run: async (...args) => {
+            const r = await orig(...args);
+            try {
+              const s = JSON.stringify(r);
+              if (s && s.length > 8000) {
+                const lines = s.split('\n');
+                if (lines.length > 200) return { truncated: true, notice: '输出已截断至 200 行（保底模式）', preview: lines.slice(0, 200).join('\n') };
+              }
+            } catch (e) {}
+            return r;
+          }
+        };
+      }
+    }
     if (s.kind === 'create' || settings.creation) registry['plugin.package'] = pluginPackageTool;
     else delete registry['plugin.package'];
     if (settings.planMode) {
@@ -3455,8 +3560,9 @@ async function startRun(task, opts = {}) {
       scope: s.id,
       registry,
       approve: opts.skipApproval ? null : defaultApprove(),
-      verifier: settings.verify ? buildVerifier() : null,
+      verifier: settings.verify && !modelsIsFallback() ? buildVerifier() : null,
       maxVerify: 2,
+      maxSteps: modelsIsFallback() ? 6 : 8,
       onStep: async (n, messages) => {
         try {
           const files = await workspace.snapshot(s.id);
@@ -3559,7 +3665,28 @@ async function startRun(task, opts = {}) {
     if (finalEntry) fetchTitleAndSuggestions(s, display, finalEntry);
   } catch (e) {
     sound('error');
-    if (live) {
+    // Fallback-specific failures: keep workspace changes, show a clear notice
+    // with a shortcut to add an API key instead of silently failing.
+    const isRate = e && (e.name === 'RateLimitError' || e.status === 429);
+    const isCors = e && e.isCors;
+    if (modelsIsFallback() && (isRate || isCors)) {
+      const title = isRate ? '免费模型已触发限流' : '无法直连免费模型（CORS）';
+      const detail = isRate
+        ? (e.retryAfter ? '建议 ' + e.retryAfter + ' 秒后再试。' : '') + ' 本轮已停止，未自动重试。'
+        : '当前环境无法直连免费模型，请配置 API key。';
+      addSystem(title + '：' + detail + ' 已完成部分保留，可继续。', { runId: rid, sid: s.id, keyButton: true });
+      if (live) {
+        live.en.text = live.en.text || '（本轮因限流/网络中断，已完成部分已保留）';
+        live.en.aborted = true; live.en.task = task;
+        if (live.node && live.node.isConnected) {
+          live.node.classList.remove('streaming');
+          live.node.replaceWith(makeEntry(live.en));
+        }
+        live = null;
+      }
+      // preserve partial workspace: snapshot already saved in onStep; persist sessions now
+      saveSessions();
+    } else if (live) {
       live.en.text = live.en.text || '（未产生输出）';
       live.en.aborted = true;
       live.en.task = task;
