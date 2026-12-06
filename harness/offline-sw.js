@@ -1,12 +1,16 @@
 // Ha offline cache service worker. Scope: /webvm/harness/
-// Caches the harness static assets so the UI opens without a network.
-const CACHE = 'ha-harness-v1';
+// Caches harness static assets so the UI opens without a network.
+// Strategy: NETWORK-FIRST for code (always fresh), cache fallback offline.
+// Bump CACHE_VERSION whenever assets change; old caches are purged on activate.
+const CACHE_VERSION = 'v3';
+const CACHE = 'ha-harness-' + CACHE_VERSION;
 const ASSETS = [
   './', './agent.html', './index.html',
-  './config.js', './diag.js', './agent.js', './provider.js', './models.js',
+  './config.js', './diag.js', './agent.js', './provider.js', './models.js', './fallback.js',
   './custom-tools.js', './web.js', './mcp.js', './skills.js', './wasm.js',
   './plugins.js', './zip.js', './editor.js', './context-index.js',
-  './browserpod.js', './browser-tools.js', './vm-worker.js', './vm-main.js',
+  './browserpod.js', './browser-tools.js', './libs.js', './tscheck.js', './offline-sw.js',
+  './vm-worker.js', './vm-main.js',
   './xterm/xterm.css', './xterm/xterm.js',
   './vendor/cm6.js', './vendor/fengari/fengari-web.js',
   './vendor/sqljs/sql-wasm.js', './vendor/sqljs/sql-wasm.wasm',
@@ -24,9 +28,13 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k !== CACHE && k.startsWith('ha-harness-')).map(k => caches.delete(k)));
+    await Promise.all(keys.filter(k => k.startsWith('ha-harness-') && k !== CACHE).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
+});
+
+self.addEventListener('message', (e) => {
+  if (e.data === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('fetch', (e) => {
@@ -35,18 +43,13 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const cached = await cache.match(e.request, { ignoreSearch: true });
-    // Network first for HTML so updates land; fall back to cache offline.
-    if (e.request.mode === 'navigate' || /\.html$/.test(url.pathname)) {
-      try {
-        const net = await fetch(e.request);
-        if (net && net.ok) cache.put(e.request, net.clone());
-        return net;
-      } catch (e) { return cached || Response.error(); }
+    try {
+      const net = await fetch(e.request);
+      if (net && net.ok) cache.put(e.request, net.clone());
+      return net;
+    } catch (err) {
+      const cached = await cache.match(e.request, { ignoreSearch: true });
+      return cached || Response.error();
     }
-    return cached || (await fetch(e.request).then(r => {
-      if (r && r.ok) cache.put(e.request, r.clone());
-      return r;
-    }).catch(() => Response.error()));
   })());
 });
