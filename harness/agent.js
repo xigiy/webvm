@@ -528,9 +528,34 @@ export const tools = {
   }
 };
 
+// --- Tool output offloading -------------------------------------------------
+// Long tool outputs pollute the context window. Store the full text in the
+// workspace and keep only head/tail in the message sent back to the model.
+const OFFLOAD_THRESHOLD = 4000;
+async function compactToolResult(result, toolName, scope, onEvent) {
+  let text;
+  try { text = JSON.stringify(result); } catch (e) { text = String(result); }
+  text = String(text == null ? '' : text);
+  if (!text || text.length <= OFFLOAD_THRESHOLD) return { text, offloaded: false };
+  const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const safe = String(toolName || 'tool').replace(/[^A-Za-z0-9_-]/g, '_');
+  const path = '.harness-output/' + safe + '-' + stamp + '.txt';
+  try {
+    if (workspace && workspace.write) {
+      await workspace.write(path, text, scope);
+      const head = text.slice(0, 1200);
+      const tail = text.slice(-800);
+      const summary = '[工具输出已存入工作区文件: ' + path + '，共 ' + text.length + ' 字符；如需完整内容请用 fs.read 读取]\n--- 开头 ---\n' + head + '\n--- 结尾 ---\n' + tail;
+      if (onEvent) { try { onEvent({ type: 'tool-offload', tool: toolName, path: path, bytes: text.length }); } catch (e) {} }
+      return { text: summary, offloaded: true, path: path };
+    }
+  } catch (e) { /* fall through to truncation */ }
+  return { text: text.slice(0, OFFLOAD_THRESHOLD) + '\n…[已截断 ' + (text.length - OFFLOAD_THRESHOLD) + ' 字符]', offloaded: false };
+}
+
 // --- Loop -------------------------------------------------------------------
 export class Harness {
-  constructor({ model, maxSteps = 8, onEvent = () => {}, history = [], approve = null, signal = null, onStep = null, scope = null, registry = tools }) {
+  constructor({ model, maxSteps = 8, onEvent = () => {}, history = [], approve = null, signal = null, onStep = null, scope = null, registry = tools, verifier = null, maxVerify = 2 }) {
     this.model = model;
     this.scope = scope;
     this.maxSteps = maxSteps;
@@ -540,6 +565,8 @@ export class Harness {
     this.signal = signal;
     this.onStep = onStep;
     this.registry = registry;
+    this.verifier = verifier;
+    this.maxVerify = maxVerify;
   }
 
   _aborted() {
@@ -568,6 +595,46 @@ export class Harness {
       }
       if (action.thinking) this.onEvent({ type: 'thinking', content: action.thinking });
       if (action.type === 'final') {
+        // Optional verification loop: run checks before accepting "done". If a
+        // check fails, feed the failure back to the model and let it fix things.
+        if (this.verifier) {
+          for (let attempt = 0; attempt < this.maxVerify; attempt++) {
+            let verdict;
+            try { verdict = await this.verifier({ scope: this.scope, signal: this.signal, task, messages }); }
+            catch (e) { verdict = { ok: false, feedback: '验证器出错: ' + ((e && e.message) || String(e)) }; }
+            if (!verdict || verdict.ok) {
+              this.onEvent({ type: 'verify-pass', attempt: attempt + 1, feedback: verdict && verdict.feedback });
+              stats.verified = true;
+              stats.verifyAttempts = attempt + 1;
+              stats.ms = Math.round(performance.now() - t0);
+              return { done: true, result: action.content, messages, stats };
+            }
+            this.onEvent({ type: 'verify-fail', attempt: attempt + 1, feedback: verdict.feedback });
+            stats.verifyAttempts = attempt + 1;
+            messages.push({ role: 'user', content: '你的上一步被自动验证判定为未通过。请根据以下反馈修正，然后再次给出最终答案：\n' + String(verdict.feedback || '验证未通过') });
+            const next = await this.model.next(messages, this.registry, this.signal, (kind, text) => {
+              this.onEvent({ type: kind === 'thinking' ? 'thinking-delta' : 'assistant-delta', content: text });
+            });
+            stats.steps++;
+            if (!next) { stats.ms = Math.round(performance.now() - t0); return { done: true, result: action.content, messages, stats }; }
+            if (next.usage) {
+              stats.prompt += next.usage.prompt_tokens || 0;
+              stats.completion += next.usage.completion_tokens || 0;
+              stats.tokens += next.usage.total_tokens || (next.usage.prompt_tokens || 0) + (next.usage.completion_tokens || 0);
+            }
+            if (next.type === 'final') action.content = next.content;
+            else {
+              // model chose to call a tool during repair: re-enter the main loop
+              messages.push({ role: 'assistant', content: '[验证后选择继续调用工具]' });
+              break;
+            }
+          }
+          if (!stats.verified) {
+            this.onEvent({ type: 'verify-giveup', feedback: '达到最大验证次数' });
+            stats.ms = Math.round(performance.now() - t0);
+            return { done: true, result: action.content, messages, stats, verifyFailed: true };
+          }
+        }
         stats.ms = Math.round(performance.now() - t0);
         return { done: true, result: action.content, messages, stats };
       }
@@ -597,7 +664,8 @@ export class Harness {
         stats.toolCalls++;
         this.onEvent({ type: 'tool-end', tool: action.tool, result });
       }
-      messages.push({ role: 'tool', tool_call_id: callId, name: action.tool, content: JSON.stringify(result) });
+      const compacted = await compactToolResult(result, action.tool, this.scope, this.onEvent);
+      messages.push({ role: 'tool', tool_call_id: callId, name: action.tool, content: compacted.text, offloadedPath: compacted.path });
     }
     stats.ms = Math.round(performance.now() - t0);
     return { done: false, result: '(max steps)', messages, stats };
