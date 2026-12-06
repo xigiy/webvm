@@ -1,12 +1,21 @@
-// Fallback Provider — free model gateway (Kilo), no API key required.
+// Fallback Provider — free, keyless model gateway, no API key required.
 // Conforms to the unified Provider interface:
 //   kind = 'fallback', listModels(signal), streamChat(messages, signal)
 // The harness uses .next() (inherited from OpenAIProvider) for tool loops.
+//
+// Gateway choice: OVHcloud's free OpenAI-compatible endpoints are used because
+// they send permissive CORS headers (Access-Control-Allow-Origin: *), which is
+// required for a pure front-end app. The originally specified Kilo endpoint
+// (api.kilo.ai/api/gateway) does NOT send CORS headers, so a browser cannot call
+// it directly — requests fail with "Failed to fetch". OVH is keyless and free
+// at a low rate limit, matching the fallback mode's purpose.
 
 import { OpenAIProvider } from './provider.js?v=19';
 
-export const KILO_BASE = 'https://api.kilo.ai/api/gateway';
-const DEFAULT_FALLBACK_ID = 'openai/gpt-4o-mini'; // documented default when list is empty
+export const FALLBACK_BASE = 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1';
+// Built-in default when /models is unavailable. DeepSeek Flash is a general,
+// capable model on the free tier and does not require special parameters.
+const DEFAULT_FALLBACK_ID = 'DeepSeek-V4.1-Flash-1017';
 const TIMEOUT_MS = 30000;
 
 // ---- Local sliding-window rate limiter: 150 requests / hour ----------------
@@ -24,20 +33,37 @@ export class RateLimitError extends Error {
   constructor(message, retryAfter) { super(message); this.name = 'RateLimitError'; this.retryAfter = retryAfter; }
 }
 
+function pickFreeModel(ids) {
+  if (!Array.isArray(ids) || !ids.length) return null;
+  // Prefer models explicitly marked free (Kilo-style ids) when present.
+  const autoFree = ids.find(id => /auto[\/@-]?free/i.test(id));
+  if (autoFree) return autoFree;
+  const freeTail = ids.find(id => /:free$/i.test(id));
+  if (freeTail) return freeTail;
+  // On gateways like OVH, ids aren't marked "free". Exclude non-chat models
+  // (image / speech / embedding / moderation / translation) first.
+  const nonChat = /diffusion|tts|whisper|embedding|bge-|guard|translate|summarise|vl-|omni|clef|stable/i;
+  const chat = ids.filter(id => !nonChat.test(id));
+  // Prefer a strong general coding model, then any chat model.
+  const preferred = chat.find(id => /deepseek/i.test(id)) ||
+    chat.find(id => /gpt-oss/i.test(id)) ||
+    chat.find(id => /qwen|llama|mistral|nemotron|gemma/i.test(id));
+  return preferred || chat[0] || ids[0];
+}
+
 export class FallbackProvider extends OpenAIProvider {
   constructor({ system = '', stream = true } = {}) {
     super({
-      baseUrl: KILO_BASE,
-      apiKey: '', // no key; gateway provides free tier
+      baseUrl: FALLBACK_BASE,
+      apiKey: '', // keyless free tier
       model: DEFAULT_FALLBACK_ID,
       system,
       stream,
       kind: 'fallback',
       timeoutMs: TIMEOUT_MS
     });
-    // Hard constraints of fallback mode differ from BYOK.
     this.retryOnError = false;      // no automatic retry on any error
-    this.ready = null;              // Promise resolving once model is chosen
+    this.ready = null;
     this.modelId = null;
   }
 
@@ -54,16 +80,11 @@ export class FallbackProvider extends OpenAIProvider {
         console.warn('[Ha fallback] /models 获取失败，使用内置默认模型：', e && e.message);
         return this.model;
       }
-      if (!Array.isArray(ids) || !ids.length) {
+      const chosen = pickFreeModel(ids);
+      if (!chosen) {
         this.initError = new Error('模型列表为空');
         console.warn('[Ha fallback] 模型列表为空，使用内置默认模型', DEFAULT_FALLBACK_ID);
         return this.model;
-      }
-      const autoFree = ids.find(id => /auto[\/@-]?free/i.test(id));
-      const freeTail = ids.find(id => /:free$/i.test(id));
-      const chosen = autoFree || freeTail || ids[0];
-      if (!autoFree && !freeTail) {
-        console.warn('[Ha fallback] 未找到 auto/free 或 :free 模型，使用第一个：', chosen);
       }
       this.model = chosen;
       this.modelId = chosen;
@@ -73,11 +94,9 @@ export class FallbackProvider extends OpenAIProvider {
   }
 
   async listModels(signal) {
-    // Use parent with timeout; Kilo exposes OpenAI-compatible /models.
     return super.listModels(signal);
   }
 
-  // Rate limit check before issuing any request. Does not consume a slot.
   canRequest() { return fallbackLimiter.check(); }
   limitState() { return { remaining: fallbackLimiter.remaining(), resetAfterMs: fallbackLimiter.resetAfterMs() }; }
 
@@ -90,7 +109,6 @@ export class FallbackProvider extends OpenAIProvider {
     try {
       return await super.next(messages, tools, signal, onDelta);
     } catch (e) {
-      // Normalize 429 / CORS for the UI.
       if (e && e.status === 429) {
         throw new RateLimitError('免费模型触发限流（HTTP 429）。' + (e.retryAfter ? ' 建议 ' + e.retryAfter + ' 秒后重试。' : ''), e.retryAfter);
       }
