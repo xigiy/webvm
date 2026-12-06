@@ -298,8 +298,13 @@ export async function fetchModels(provider, signal) {
     if (!r.ok) throw new Error('模型接口 ' + r.status + ': ' + text.slice(0, 240));
     let j = {};
     try { j = JSON.parse(text); } catch (e) {}
-    const list = Array.isArray(j.data) ? j.data : (Array.isArray(j.models) ? j.models : []);
-    return list.map(x => str(x.id || x.name || x)).filter(Boolean);
+    const list = Array.isArray(j) ? j
+      : Array.isArray(j.data) ? j.data
+      : Array.isArray(j.models) ? j.models
+      : Array.isArray(j.result) ? j.result
+      : (j.data && Array.isArray(j.data.models)) ? j.data.models
+      : [];
+    return list.map(x => typeof x === 'string' ? str(x) : str(x.id || x.model || x.name || x.model_name || x.modelId)).filter(Boolean);
   } finally {
     clearTimeout(timer);
     if (signal) signal.removeEventListener('abort', onAbort);

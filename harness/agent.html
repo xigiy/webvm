@@ -130,8 +130,9 @@
   .mc-form .mc-form-actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
   .mc-fetch { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
   .mc-fetch-list { max-height: 220px; overflow: auto; margin-top: 6px; }
-  .mc-check-row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; font-size: 12px; }
-  .mc-check-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mc-check-row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; font-size: 12px; cursor: pointer; }
+  .mc-check-row input[type=checkbox] { width: 15px; height: 15px; flex: none; margin: 0; }
+  .mc-check-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mc-models { display: grid; gap: 2px; }
   .mc-model-row { display: flex; align-items: center; gap: 8px; padding: 7px 6px; border-radius: 8px; }
   .mc-model-row:hover { background: #161f2c; }
