@@ -23,10 +23,10 @@ export const DEFAULT_SYSTEM = [
 ].join(' ');
 
 export class OpenAIProvider {
-  constructor({ baseUrl, apiKey, model, system, reasoningEffort, stream = true, headers = {}, temperature, topP, maxTokens, extraBody = null, kind = 'byok', timeoutMs = 0 }) {
+  constructor({ baseUrl, apiKey, model, system, reasoningEffort, stream = true, headers = {}, temperature, topP, maxTokens, maxTokensCap = 0, extraBody = null, kind = 'byok', timeoutMs = 0, retryOnError = true }) {
     this.kind = kind;
     this.timeoutMs = timeoutMs || 0;
-    this.retryOnError = true; // BYOK keeps its retry behavior; fallback disables it
+    this.retryOnError = retryOnError !== false; // BYOK keeps retries; fallback disables
     this.baseUrl = normalize(baseUrl);
     this.apiKey = apiKey || '';
     this.model = model || 'gpt-4o-mini';
@@ -37,6 +37,7 @@ export class OpenAIProvider {
     this.temperature = temperature;
     this.topP = topP;
     this.maxTokens = maxTokens;
+    this.maxTokensCap = maxTokensCap || 0;
     this.extraBody = extraBody && typeof extraBody === 'object' ? extraBody : null;
   }
 
@@ -115,7 +116,12 @@ export class OpenAIProvider {
     if (this.temperature !== undefined && this.temperature !== null && this.temperature !== '') body.temperature = Number(this.temperature);
     if (this.topP !== undefined && this.topP !== null && this.topP !== '') body.top_p = Number(this.topP);
     if (this.maxTokens !== undefined && this.maxTokens !== null && this.maxTokens !== '') body.max_tokens = Number(this.maxTokens);
+    // Some gateways cap output tokens (e.g. aitools 1024). Clamp after extraBody
+    // so a preset can't exceed the hard limit.
     if (this.extraBody) Object.assign(body, this.extraBody);
+    if (this.maxTokensCap > 0 && body.max_tokens !== undefined) {
+      body.max_tokens = Math.min(Number(body.max_tokens) || this.maxTokensCap, this.maxTokensCap);
+    }
 
     if (this.stream) {
       try {
