@@ -413,16 +413,19 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   /* ---------- editor (redesigned) ---------- */
   .editor-drawer { display: flex; flex-direction: column; padding: 0; overflow: hidden; width: 620px; }
   .ed-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 12px; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
-  .ed-title { display: flex; align-items: center; gap: 9px; font-size: 15px; }
-  .ed-title b { font-weight: 650; }
-  .ed-logo { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: var(--accent-soft); color: var(--accent-bright); font-size: 14px; }
-  .ed-close { margin-left: auto; font-size: 18px; line-height: 1; padding: 3px 9px; }
-  .ed-toolbar { padding: 12px 16px; border-bottom: 1px solid var(--line); flex: 0 0 auto; display: grid; gap: 10px; }
-  .ed-row { display: flex; gap: 8px; }
-  .ed-row select { flex: 0 0 34%; min-width: 0; }
-  .ed-row input { flex: 1; min-width: 0; font: 13px ui-monospace, Menlo, monospace; }
-  .ed-actions { display: flex; gap: 7px; flex-wrap: wrap; }
-  .ed-actions button { font-size: 12.5px; padding: 7px 13px; border-radius: 8px; }
+  .ed-title { display: flex; align-items: center; gap: 9px; font-size: 15px; min-width: 0; }
+  .ed-title b { font-weight: 650; flex: 0 0 auto; }
+  .ed-filename { font: 12px ui-monospace, Menlo, monospace; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; padding-left: 9px; border-left: 1px solid var(--line-2); }
+  .ed-logo { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: var(--accent-soft); color: var(--accent-bright); font-size: 14px; flex: 0 0 26px; }
+  .ed-close { margin-left: auto; font-size: 18px; line-height: 1; padding: 3px 9px; flex: 0 0 auto; }
+  .ed-toolbar { padding: 11px 16px; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
+  .ed-actions { display: flex; gap: 7px; }
+  .ed-actions button { font-size: 12.5px; padding: 7px 14px; border-radius: 8px; }
+  .ed-actions .ed-more { display: none; margin-left: auto; font-size: 16px; line-height: 1; padding: 5px 12px; }
+  .ed-more-panel { display: grid; gap: 7px; margin-top: 10px; }
+  .ed-more-panel label { margin: 0; font-size: 11px; }
+  .ed-more-panel input, .ed-more-panel select { font: 12.5px ui-monospace, Menlo, monospace; }
+  .ed-more-panel .btn-row { margin-top: 2px; }
   .editor-tree { max-height: 96px; overflow: auto; margin: 0; padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 5px; flex: 0 0 auto; border-bottom: 1px solid var(--line); }
   .editor-tree button { font-size: 11.5px; padding: 4px 10px; border-radius: 7px; }
   .editor-tree button.active { border-color: var(--accent-line); color: var(--accent-bright); background: var(--accent-soft); }
@@ -550,13 +553,17 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   @media (max-width: 899px) {
     /* editor: full-screen, code area maximized, bigger touch targets */
     #editor { width: 100vw; max-width: 100vw; height: 100dvh; padding-bottom: env(safe-area-inset-bottom); }
-    #editor .ed-head { padding: 12px 14px 10px; }
-    #editor .ed-title { font-size: 15px; }
+    #editor .ed-head { padding: 11px 12px 9px; }
+    #editor .ed-title { font-size: 14px; }
+    #editor .ed-filename { max-width: 48vw; font-size: 11px; }
     #editor .ed-close { font-size: 22px; padding: 4px 10px; }
-    #editor .ed-toolbar { padding: 10px 12px; gap: 8px; }
-    #editor .ed-row select { flex: 0 0 36%; }
-    #editor .ed-actions { gap: 6px; }
-    #editor .ed-actions button { flex: 1 1 auto; min-width: 62px; padding: 9px 8px; font-size: 12.5px; }
+    #editor .ed-toolbar { padding: 9px 12px; }
+    #editor .ed-actions { gap: 7px; }
+    #editor .ed-actions button { flex: 1 1 auto; min-width: 0; padding: 10px 8px; font-size: 13px; }
+    #editor .ed-actions .ed-more { display: block; flex: 0 0 auto; min-width: 44px; padding: 8px 12px; }
+    #editor .ed-more-panel { display: none; margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line); }
+    #editor .ed-more-panel.open { display: grid; }
+    #editor .ed-more-panel .btn-row button { flex: 1; padding: 9px 6px; }
     #editor .editor-tree { max-height: 60px; padding: 8px 12px; gap: 5px; flex-wrap: nowrap; overflow-x: auto; }
     #editor .editor-tree button { flex: 0 0 auto; padding: 6px 11px; font-size: 12px; }
     #editor .code-wrap { flex: 1 1 auto; min-height: 0; }
@@ -734,20 +741,26 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
 
 <aside class="drawer editor-drawer" id="editor">
   <header class="ed-head">
-    <div class="ed-title"><span class="ed-logo">⌘</span><b>编辑器</b></div>
+    <div class="ed-title"><span class="ed-logo">⌘</span><b>编辑器</b><span class="ed-filename" id="ed-filename">未命名</span></div>
     <button id="editor-close" class="icon ed-close" title="关闭">×</button>
   </header>
   <div class="ed-toolbar">
-    <div class="ed-row">
-      <select id="ed-scope" title="工作区" aria-label="工作区"></select>
-      <input id="ed-name" placeholder="文件名，例如 index.html" title="文件名">
-    </div>
     <div class="ed-actions">
-      <button id="ed-new" title="新建文件">＋ 新建</button>
       <button id="ed-save" class="primary" title="保存">保存</button>
       <button id="ed-preview" title="预览">预览</button>
-      <button id="ed-download" title="下载">下载</button>
       <button id="ed-ai-toggle" title="AI 修改">✦ AI</button>
+      <button id="ed-more" class="ed-more" title="更多操作">⋯</button>
+    </div>
+    <div class="ed-more-panel" id="ed-more-panel">
+      <label>工作区</label>
+      <select id="ed-scope" title="工作区" aria-label="工作区"></select>
+      <label>文件名</label>
+      <input id="ed-name" placeholder="文件名，例如 index.html" title="文件名">
+      <div class="btn-row">
+        <button id="ed-new" title="新建文件">＋ 新建</button>
+        <button id="ed-download" title="下载">下载</button>
+        <button id="ed-format" title="检查 JS/TS 类型">检查类型</button>
+      </div>
     </div>
   </div>
   <div class="editor-tree" id="ed-files" title="工作区文件"></div>
@@ -1123,6 +1136,8 @@ import { ContextIndex } from './context-index.js?v=1';
 import { browserpod, browserpodTools } from './browserpod.js?v=1';
 import { browserTools } from './browser-tools.js?v=1';
 import { fallbackLimiter, RateLimitError } from './fallback.js?v=1';
+import { libs } from './libs.js?v=1';
+import { typecheckTool, typecheckSource } from './tscheck.js?v=1';
 const modelsIsFallback = () => models.isFallbackActive();
 
 Object.assign(tools, webTools);
@@ -1133,6 +1148,8 @@ for (const [k, def] of Object.entries(browserTools)) {
   const origRun = def.run;
   tools[k] = { ...def, run: (a, signal) => origRun(a, signal, workspace) };
 }
+// typecheck tool needs workspace injected too
+tools['typecheck'] = { ...typecheckTool, run: (a, signal) => typecheckTool.run(a, signal, workspace) };
 
 /* ---------- plan tool ---------- */
 const planTool = {
@@ -1300,7 +1317,7 @@ Object.assign(tools, contextTools);
 
 /* ---------- tool packs ---------- */
 const TOOL_PACKS = [
-  { id: 'core', name: '核心文件与计划', tools: ['fs.write', 'fs.read', 'fs.list', 'fs.glob', 'fs.grep', 'fs.edit', 'fs.rename', 'fs.mkdir', 'fs.delete', 'plan.update'] },
+  { id: 'core', name: '核心文件与计划', tools: ['fs.write', 'fs.read', 'fs.list', 'fs.glob', 'fs.grep', 'fs.edit', 'fs.rename', 'fs.mkdir', 'fs.delete', 'plan.update', 'typecheck'] },
   { id: 'web', name: '联网检索', tools: ['web.search', 'web.fetch'] },
   { id: 'wasm', name: '轻量运行器', tools: ['wasm.sqlite', 'wasm.lua', 'wasm.python'] },
   { id: 'sandbox', name: 'Linux 沙箱', tools: ['sandbox.hydrate', 'sandbox.exec', 'sandbox.list'] },
@@ -3460,6 +3477,21 @@ function buildVerifier() {
         if (missing.length) {
           return { ok: false, feedback: '自动验证失败：以下预期文件不存在或为空 → ' + missing.join(', ') + '。请创建/补全它们后再给出最终答案。' };
         }
+        // For JS/TS outputs, run a type check (no full test suite) — this is
+        // the standard verification for fallback mode.
+        for (const name of want) {
+          if (/\.(js|jsx|ts|tsx|mjs|cjs)$/i.test(name)) {
+            let tc;
+            try {
+              const r = await workspace.read(name, scope);
+              tc = await typecheckSource(name, String(r.text || ''));
+            } catch (e) { tc = { ok: false, issues: [{ message: '类型检查无法运行: ' + e.message }] }; }
+            if (!tc.ok) {
+              const lines = (tc.issues || []).filter(i => i.severity === 'error').slice(0, 5).map(i => '第' + i.line + '行: ' + i.message).join('；');
+              return { ok: false, feedback: '类型检查未通过（' + name + '）：' + (lines || '存在错误') + '。请修正后再给出最终答案。' };
+            }
+          }
+        }
       } else {
         const files = await workspace.list('', scope);
         const items = Array.isArray(files) ? files : (files.files || []);
@@ -4432,7 +4464,7 @@ async function renameFile(name) {
   if (!to || to === name) return;
   try {
     await workspace.rename(name, to, viewScope);
-    if ($('ed-name').value.trim() === name) $('ed-name').value = to;
+    if ($('ed-name').value.trim() === name) { $('ed-name').value = to; syncEditorFilename(); }
     if (editorFile === name) editorFile = to;
     addSystem('已重命名 ' + name + ' → ' + to);
     await renderFiles(); await renderEditorTree();
@@ -4700,6 +4732,45 @@ async function runEditorAI() {
     if (btn) btn.disabled = false;
   }
 }
+// Editor "more" menu (mobile) + filename shown in the header
+if ($('ed-more')) $('ed-more').onclick = () => {
+  const p = $('ed-more-panel');
+  if (p) p.classList.toggle('open');
+};
+// Type-check the current JS/TS file with TypeScript (loaded on demand).
+if ($('ed-format')) $('ed-format').onclick = async () => {
+  const btn = $('ed-format');
+  const name = String(($('ed-name') && $('ed-name').value) || '');
+  if (!/\.(js|jsx|ts|tsx|mjs|cjs)$/i.test(name)) {
+    $('ed-status').textContent = '类型检查支持 .js/.jsx/.ts/.tsx 文件';
+    return;
+  }
+  btn.disabled = true;
+  const prev = btn.textContent;
+  btn.textContent = '检查中…';
+  try {
+    const src = editorValue();
+    if (!src.trim()) throw new Error('文件为空');
+    const r = await typecheckSource(name, src);
+    if (r.ok) {
+      $('ed-status').textContent = '✓ 类型检查通过（' + r.errors + ' 错误 / ' + r.warnings + ' 警告）';
+    } else {
+      const first = (r.issues || []).filter(i => i.severity === 'error')[0];
+      $('ed-status').textContent = '✗ ' + r.errors + ' 个错误 · 第' + (first ? first.line : '?') + '行: ' + (first ? first.message.slice(0, 60) : '未知');
+    }
+  } catch (e) {
+    $('ed-status').textContent = '检查失败：' + ((e && e.message) || String(e));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prev;
+  }
+};
+function syncEditorFilename() {
+  const el = $('ed-filename');
+  if (el) el.textContent = String(($('ed-name') && $('ed-name').value) || '').trim() || '未命名';
+}
+if ($('ed-name')) $('ed-name').addEventListener('input', syncEditorFilename);
+syncEditorFilename();
 if ($('ed-ai-toggle')) $('ed-ai-toggle').onclick = () => {
   const p = $('ed-ai');
   if (!p) return;
@@ -4746,6 +4817,7 @@ async function openInEditor(name) {
     const r = await workspace.read(name, viewScope);
     editorFile = name;
     $('ed-name').value = name;
+    syncEditorFilename();
     hidePreview($('ed-preview-box'));
     const ok = await ensureCodeMirror();
     if (ok && cmEditor) {
