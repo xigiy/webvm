@@ -646,7 +646,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     <div class="chat">
       <div class="fallback-banner" id="fallback-banner" hidden>
         <span class="fb-dot"></span><b>保底模式</b>
-        <span class="muted">免费模型 · 严格限流</span>
+        <span class="muted" id="fb-status">免费模型 · 三网关轮换</span>
         <span class="grow"></span>
         <button id="fb-add-key">填入 API key</button>
       </div>
@@ -3581,13 +3581,15 @@ async function startRun(task, opts = {}) {
   try {
     try { await maybeCompressContext(s, ctrl.signal); } catch (e) { /* compression is best-effort */ }
     const model = opts.model || await currentProvider();
-    // If fallback failed to discover any model (network/CORS/empty list), stop
-    // early with a clear message instead of a blank screen.
+    // Fallback: wait for model discovery. Only block if EVERY gateway failed
+    // to discover models — one bad gateway shouldn't stop the whole rotation.
     if (modelsIsFallback() && model && model.init) {
       try {
         await model.init();
-        if (model.initError) {
-          addSystem('当前无可用模型，请配置 API key（免费模型列表不可用）。', { sid: s.id, keyButton: true });
+        const st = typeof model.status === 'function' ? model.status() : [];
+        const usable = st.filter(g => !g.err);
+        if (st.length && !usable.length) {
+          addSystem('当前无可用模型，请配置 API key（所有免费网关均不可用）。', { sid: s.id, keyButton: true });
           throw new Error('当前无可用模型，请配置 API key');
         }
       } catch (err) {
@@ -3660,6 +3662,14 @@ async function startRun(task, opts = {}) {
           if (node) renderProgress(node, progress);
           updateDetail(progress.steps.length, 0);
         };
+        if (e.type === 'tool-start' && modelsIsFallback() && model && typeof model.status === 'function') {
+          try {
+            const st = model.status();
+            const active = st.find(x => x.cooling <= 0);
+            const el = $('fb-status');
+            if (el && active) el.textContent = '当前：' + active.label + ' · 三网关轮换';
+          } catch (err) {}
+        }
         if (e.type === 'verify-pass') {
           addSystem('自动验证通过：' + String(e.feedback || ''), { sid: s.id });
         } else if (e.type === 'verify-fail') {
