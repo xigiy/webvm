@@ -338,6 +338,14 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   }
   #editor #ed-preview-box.preview { bottom: 0; max-height: 70%; border-radius: 12px 12px 0 0; }
   #editor #ed-preview-box.preview iframe { height: 46vh; }
+  .ed-cmdpal { position: absolute; top: 8px; left: 8px; right: 8px; z-index: 20; background: var(--panel); border: 1px solid var(--accent-line); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.55); overflow: hidden; }
+  .ed-cmdpal[hidden] { display: none; }
+  .ed-cmdpal input { width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--card); padding: 11px 13px; font: 13px inherit; outline: none; }
+  #ed-cmdpal-list { max-height: 320px; overflow: auto; padding: 5px; }
+  .ed-cmd-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 7px; cursor: pointer; font-size: 12.5px; }
+  .ed-cmd-row:hover, .ed-cmd-row.sel { background: var(--accent-soft); color: var(--accent-bright); }
+  .ed-cmd-row .k { font: 10.5px ui-monospace, monospace; color: var(--muted); margin-left: auto; }
+  .ed-cmd-empty { padding: 14px; text-align: center; color: var(--muted); font-size: 12px; }
 
   /* ---------- drawers ---------- */
   .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 44; }
@@ -760,6 +768,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
         <button id="ed-new" title="新建文件">＋ 新建</button>
         <button id="ed-download" title="下载">下载</button>
         <button id="ed-format" title="检查 JS/TS 类型">检查类型</button>
+        <button id="ed-palette" title="命令面板 (Ctrl+Shift+P)">⌘ 命令</button>
       </div>
     </div>
   </div>
@@ -783,6 +792,10 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     <div class="muted" id="ed-ai-status">选中文本时只改选区，否则改整个文件。</div>
   </div>
   <div id="ed-preview-box" class="preview"></div>
+  <div class="ed-cmdpal" id="ed-cmdpal" hidden>
+    <input id="ed-cmdpal-input" placeholder="输入命令或文件名…" autocomplete="off">
+    <div id="ed-cmdpal-list"></div>
+  </div>
 </aside>
 
 <aside class="drawer" id="lab">
@@ -1019,6 +1032,17 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
       <button id="m-theme-import">导入主题</button>
     </div>
     <textarea id="m-theme-data" rows="3" placeholder="导出后此处显示主题分享码；导入时粘贴分享码后点导入" style="margin-top:6px"></textarea>
+    <h3>VSCode 兼容</h3>
+    <div class="muted">可导入 VSCode 颜色主题（.json）的 <b>colors</b> 配色；编辑器支持 VSCode 常用快捷键与命令面板（Ctrl+Shift+P）。完整扩展需 Node 运行时，网页端不支持。</div>
+    <div class="btn-row">
+      <button id="m-vscode-theme-file">导入 VSCode 主题 .json</button>
+      <button id="m-vscode-theme-clear">恢复 Ha 主题</button>
+      <input id="m-vscode-theme-input" type="file" accept=".json,application/json" style="display:none">
+    </div>
+    <textarea id="m-vscode-theme-json" rows="3" placeholder="或粘贴 VSCode 主题 JSON 后点下方应用" style="margin-top:6px"></textarea>
+    <div class="btn-row"><button id="m-vscode-theme-apply">应用粘贴的主题</button></div>
+    <h3>编辑器快捷键</h3>
+    <div class="muted">Ctrl/⌘+P 快速打开文件 · Ctrl/⌘+Shift+P 命令面板 · Ctrl/⌘+/ 注释 · Alt+↑/↓ 移动行 · Ctrl/⌘+D 选中下一个 · Ctrl/⌘+S 保存 · Ctrl/⌘+Enter 预览</div>
     <h3>交互</h3>
     <label class="check"><input id="m-sound" type="checkbox"> 提示音效（发送 / 完成 / 错误）</label>
     <label class="check"><input id="m-auto-memory" type="checkbox" checked> 自动加载工作区记忆（memory/ 目录与 MEMORY.md / NOTES.md 等）</label>
@@ -1145,6 +1169,7 @@ import { fallbackLimiter, RateLimitError } from './fallback.js?v=1';
 import { libs } from './libs.js?v=1';
 import { typecheckTool, typecheckSource } from './tscheck.js?v=1';
 import { jsTools } from './js-exec.js?v=1';
+import { parseVscodeTheme, applyVscodeTheme } from './vscode.js?v=1';
 const modelsIsFallback = () => models.isFallbackActive();
 
 Object.assign(tools, webTools);
@@ -1593,6 +1618,47 @@ if ($('m-color-reset')) $('m-color-reset').onclick = () => {
 applyTheme();
 renderThemePicker();
 syncColorInputs();
+
+// VSCode theme compatibility: import a VSCode color theme JSON.
+function applyVscodeThemeToApp(text) {
+  const parsed = parseVscodeTheme(text);
+  if (!parsed.colorCount) throw new Error('主题中没有可识别的 colors 配色');
+  settings.vscodeTheme = { name: parsed.name, vars: parsed.vars, type: parsed.type };
+  localStorage.setItem(SET_KEY, JSON.stringify(settings));
+  for (const [k, v] of Object.entries(parsed.vars)) document.body.style.setProperty(k, v);
+  document.body.style.setProperty('color-scheme', parsed.type === 'light' ? 'light' : 'dark');
+  addSystem('已应用 VSCode 主题「' + parsed.name + '」（' + parsed.colorCount + ' 项配色）。');
+  return parsed;
+}
+// Restore persisted VSCode theme on load.
+try {
+  if (settings.vscodeTheme && settings.vscodeTheme.vars) {
+    for (const [k, v] of Object.entries(settings.vscodeTheme.vars)) document.body.style.setProperty(k, v);
+  }
+} catch (e) {}
+if ($('m-vscode-theme-file')) $('m-vscode-theme-file').onclick = () => $('m-vscode-theme-input').click();
+if ($('m-vscode-theme-input')) $('m-vscode-theme-input').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try { applyVscodeThemeToApp(await f.text()); }
+  catch (err) { addSystem('VSCode 主题导入失败：' + ((err && err.message) || err)); }
+};
+if ($('m-vscode-theme-apply')) $('m-vscode-theme-apply').onclick = () => {
+  const raw = String(($('m-vscode-theme-json') && $('m-vscode-theme-json').value) || '').trim();
+  if (!raw) return;
+  try { applyVscodeThemeToApp(raw); }
+  catch (err) { addSystem('VSCode 主题应用失败：' + ((err && err.message) || err)); }
+};
+if ($('m-vscode-theme-clear')) $('m-vscode-theme-clear').onclick = () => {
+  settings.vscodeTheme = null;
+  localStorage.setItem(SET_KEY, JSON.stringify(settings));
+  for (const k of Object.keys(parseVscodeTheme({ colors: {} }).vars || {})) document.body.style.removeProperty(k);
+  // remove all vars a theme could set
+  ['--code-bg','--editor-text','--gutter-text','--accent','--accent-soft','--tool-head','--gutter-bg','--panel','--text','--card','--line-2','--input-bg','--focus'].forEach(k => document.body.style.removeProperty(k));
+  document.body.style.removeProperty('color-scheme');
+  applyTheme();
+  addSystem('已恢复 Ha 默认主题。');
+};
 
 // Theme share: export/import theme + custom colors as a copyable code string.
 if ($('m-theme-export')) $('m-theme-export').onclick = () => {
@@ -2454,8 +2520,9 @@ if (!sessions.find(s => s.id === currentId)) { currentId = sessions[0].id; }
 if (!viewScope) viewScope = currentId;
 saveSessions();
 
-try { await workspace.setScope(currentId); }
-catch (e) { console.warn('workspace unavailable:', e); }
+// Do not block module init on OPFS: fire-and-forget so UI/commands register
+// immediately even if storage is slow or unavailable.
+Promise.resolve(workspace.setScope(currentId)).catch(e => console.warn('workspace unavailable:', e));
 async function newSession(kind = 'chat') {
   const s = newSessionObj(kind);
   sessions.unshift(s);
@@ -4056,6 +4123,19 @@ input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!isBusy()) $('btn-send').click(); }
 });
 
+/* ---------- VSCode-style editor keyboard shortcuts ---------- */
+document.addEventListener('keydown', (e) => {
+  const editorOpen = $('editor') && $('editor').classList.contains('open');
+  if (!editorOpen) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.shiftKey && e.key.toLowerCase() === 'p') {
+    e.preventDefault(); e.stopPropagation(); openEdCmdPalette(); return;
+  }
+  if (mod && !e.shiftKey && e.key.toLowerCase() === 'p') {
+    e.preventDefault(); e.stopPropagation(); openEdCmdPalette('打开: '); return;
+  }
+}, true); // capture phase, before other handlers
+
 /* ---------- global keyboard shortcuts ---------- */
 document.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
@@ -4789,6 +4869,65 @@ function syncEditorFilename() {
 }
 if ($('ed-name')) $('ed-name').addEventListener('input', syncEditorFilename);
 syncEditorFilename();
+
+/* ---------- VSCode-like command palette (editor) ---------- */
+const ED_CMDS = [
+  { id: 'save', label: '文件: 保存', key: 'Ctrl+S', run: () => $('ed-save').click() },
+  { id: 'preview', label: '文件: 预览', key: 'Ctrl+Enter', run: () => $('ed-preview').click() },
+  { id: 'download', label: '文件: 下载', key: '', run: () => $('ed-download').click() },
+  { id: 'new', label: '文件: 新建', key: '', run: () => $('ed-new').click() },
+  { id: 'typecheck', label: '代码: 检查类型 (JS/TS)', key: '', run: () => $('ed-format').click() },
+  { id: 'ai', label: 'AI: 修改当前文件', key: '', run: () => $('ed-ai-toggle').click() },
+  { id: 'theme', label: '外观: 打开主题设置', key: '', run: () => { openSettings(); openSettingsTab('look'); } },
+  { id: 'close', label: '编辑器: 关闭', key: '', run: () => $('editor-close').click() }
+];
+let edCmdOpen = false;
+let edCmdItems = [];
+function renderEdCmdList() {
+  const box = $('ed-cmdpal-list'); if (!box) return;
+  const q = String(($('ed-cmdpal-input') && $('ed-cmdpal-input').value) || '').trim().toLowerCase();
+  let items = ED_CMDS.filter(c => !q || c.label.toLowerCase().includes(q));
+  // Also list workspace files for quick open.
+  const files = editorTreeFiles || [];
+  for (const f of files) {
+    if (!q || String(f.path).toLowerCase().includes(q)) {
+      items.push({ id: 'file:' + f.path, label: '打开: ' + f.path, key: '', run: () => openInEditor(f.path) });
+    }
+  }
+  edCmdItems = items;
+  box.innerHTML = '';
+  if (!items.length) { box.innerHTML = '<div class="ed-cmd-empty">无匹配命令</div>'; return; }
+  items.slice(0, 30).forEach((c, i) => {
+    const d = document.createElement('div');
+    d.className = 'ed-cmd-row' + (i === 0 ? ' sel' : '');
+    d.innerHTML = '<span>' + esc(c.label) + '</span>' + (c.key ? '<span class="k">' + esc(c.key) + '</span>' : '');
+    d.onclick = () => { closeEdCmdPalette(); try { c.run(); } catch (e) { addSystem('命令失败：' + e.message); } };
+    box.appendChild(d);
+  });
+}
+function openEdCmdPalette(prefill) {
+  const pal = $('ed-cmdpal'); if (!pal) return;
+  pal.hidden = false; edCmdOpen = true;
+  const inp = $('ed-cmdpal-input'); if (inp) { inp.value = prefill || ''; inp.focus(); }
+  renderEdCmdList();
+}
+function closeEdCmdPalette() {
+  const pal = $('ed-cmdpal'); if (pal) pal.hidden = true;
+  edCmdOpen = false;
+}
+if ($('ed-palette')) $('ed-palette').onclick = () => { const p = $('ed-more-panel'); if (p) p.classList.remove('open'); openEdCmdPalette(); };
+if ($('ed-cmdpal-input')) $('ed-cmdpal-input').addEventListener('input', renderEdCmdList);
+if ($('ed-cmdpal')) $('ed-cmdpal').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.preventDefault(); closeEdCmdPalette(); }
+  else if (e.key === 'Enter') {
+    e.preventDefault();
+    const first = $('ed-cmdpal-list') && $('ed-cmdpal-list').querySelector('.ed-cmd-row');
+    if (first) first.click();
+  }
+});
+// Track workspace files for the palette's quick-open list.
+let editorTreeFiles = [];
+
 if ($('ed-ai-toggle')) $('ed-ai-toggle').onclick = () => {
   const p = $('ed-ai');
   if (!p) return;
@@ -4818,6 +4957,7 @@ async function renderEditorTree() {
   try {
     const items = await workspace.listAll('', viewScope);
     const files = items.filter(x => x.kind === 'file');
+    editorTreeFiles = files; // kept in sync for the command palette quick-open
     if (!files.length) { box.innerHTML = '<span class="muted">无文件</span>'; return; }
     for (const f of files) {
       const b = document.createElement('button');
