@@ -110,6 +110,14 @@
   .model-row.on .mr-check { background: #1d4a42; border-color: #2b6a5e; color: #b9f0e5; }
   .sheet-foot { position: sticky; bottom: -22px; margin: 8px -12px -22px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, var(--panel) 30%); display: flex; gap: 8px; }
   .sheet-foot button { flex: 1; height: 38px; border-radius: 10px; }
+  .ref-search { width: 100%; background: #0b0f17; color: var(--text); border: 1px solid var(--line-2); border-radius: 9px; padding: 8px 10px; font: inherit; outline: none; }
+  .ref-search:focus { border-color: #33507f; }
+  .ref-row { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 8px; cursor: pointer; }
+  .ref-row:hover { background: #1a2230; }
+  .ref-row input[type=checkbox] { width: 15px; height: 15px; flex: 0 0 15px; margin: 0; }
+  .ref-row .p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px ui-monospace, Menlo, monospace; }
+  .ref-row .s { flex: 0 0 auto; font-size: 11px; color: var(--muted); }
+  .ref-empty { padding: 14px 8px; color: var(--muted); font-size: 12px; text-align: center; }
   .mc-head { display: flex; align-items: center; gap: 8px; }
   .mc-head h3 { flex: 1; margin: 0; }
   .mc-providers { display: grid; gap: 8px; margin: 8px 0 10px; }
@@ -676,12 +684,17 @@
     <h3>联网搜索</h3>
     <label>服务</label>
     <select id="m-web-provider">
-      <option value="jina">Jina（阅读代理，无需 Key 也可试）</option>
-      <option value="tavily">Tavily</option>
+      <option value="jina">Jina（阅读代理，免 Key）</option>
+      <option value="tavily">Tavily（Key 可选，免 Key 限流）</option>
+      <option value="searxng">SearXNG（自建实例）</option>
+      <option value="serper">Serper（Google，需 Key）</option>
+      <option value="ddg">DuckDuckGo 即时答案</option>
     </select>
-    <label>API Key <span class="muted">（可选）</span></label>
-    <input id="m-web-key" type="password" placeholder="tvly-... 或 jina key">
-    <div class="muted">Tavily 实测仍需 Key（无 Key 会 401）。免 Key 可在 设置 → 工具函数 添加 Bing 搜索示例。</div>
+    <label>API Key <span class="muted">（Tavily / Serper / Jina，可选）</span></label>
+    <input id="m-web-key" type="password" placeholder="tvly-... / serper key / jina key">
+    <label>SearXNG 实例地址</label>
+    <input id="m-web-instance" placeholder="https://search.example.com">
+    <div class="muted">免 Key：Jina、Tavily 免 Key（约 30 次/小时）、DuckDuckGo。搜索工具还支持 wiki / hn / github / stackoverflow / all。SearXNG 需实例开启 JSON 与 CORS。</div>
   </div>
 
   <div class="panel" data-panel="tools">
@@ -854,6 +867,17 @@
   </div>
   <div class="sheet-body" id="model-params-body"></div>
 </section>
+<section class="sheet" id="ref-sheet" hidden aria-label="引用文件">
+  <div class="sheet-head">
+    <b>引用工作区文件</b>
+    <button id="ref-close" class="sheet-x" title="关闭">×</button>
+  </div>
+  <div class="sheet-body">
+    <input id="ref-search" class="ref-search" placeholder="搜索文件路径…">
+    <div id="ref-list" style="margin-top:8px;max-height:46dvh;overflow:auto"></div>
+    <div class="sheet-foot"><button id="ref-confirm" class="primary" disabled>插入引用</button></div>
+  </div>
+</section>
 
 <div class="ctx-menu" id="ctx-menu"></div>
 
@@ -862,7 +886,7 @@ import { Harness, ScriptedModel, scriptedPlan, tools, workspace, sandbox } from 
 import { DEFAULT_SYSTEM, toolSpecsFor } from './provider.js?v=21';
 import { initDiagnostics } from './diag.js?v=19';
 import { vm, setImage, getImage } from './vm-main.js?v=19';
-import { webTools, webConfig } from './web.js?v=19';
+import { webTools, webConfig } from './web.js?v=22';
 import { connectServer } from './mcp.js?v=19';
 import * as skills from './skills.js?v=21';
 import { wasm, wasmTools } from './wasm.js?v=21';
@@ -1171,6 +1195,7 @@ const restoreSettings = () => {
   $('m-currency').value = settings.currency || '¥';
   $('m-web-provider').value = settings.webProvider || 'jina';
   $('m-web-key').value = settings.webKey || '';
+  if ($('m-web-instance')) $('m-web-instance').value = settings.webInstance || '';
   $('m-image').value = getImage();
   $('m-sound').checked = settings.sound !== false;
   $('m-cross').checked = !!settings.crossWs;
@@ -1178,6 +1203,7 @@ const restoreSettings = () => {
   $('m-price-out').value = settings.priceOut || '';
   webConfig.provider = settings.webProvider || 'jina';
   webConfig.key = settings.webKey || '';
+  webConfig.instance = settings.webInstance || '';
 };
 const saveSettings = () => {
   settings = {
@@ -1190,14 +1216,16 @@ const saveSettings = () => {
     balance: $('m-balance').value === '' ? null : Number($('m-balance').value),
     currency: $('m-currency').value || '¥',
     webProvider: $('m-web-provider').value, webKey: $('m-web-key').value,
+    webInstance: $('m-web-instance') ? $('m-web-instance').value.trim() : '',
     sound: $('m-sound').checked, crossWs: $('m-cross').checked,
     priceIn: Number($('m-price-in').value) || 0, priceOut: Number($('m-price-out').value) || 0
   };
   localStorage.setItem(SET_KEY, JSON.stringify(settings));
   webConfig.provider = settings.webProvider;
   webConfig.key = settings.webKey;
+  webConfig.instance = settings.webInstance || '';
 };
-for (const id of ['m-base', 'm-key', 'm-model', 'm-web-provider', 'm-web-key', 'm-price-in', 'm-price-out', 'm-prompt', 'm-partner-prompt', 'm-balance', 'm-currency']) {
+for (const id of ['m-base', 'm-key', 'm-model', 'm-web-provider', 'm-web-key', 'm-web-instance', 'm-price-in', 'm-price-out', 'm-prompt', 'm-partner-prompt', 'm-balance', 'm-currency']) {
   $(id).addEventListener('input', saveSettings);
   $(id).addEventListener('change', saveSettings);
 }
@@ -1422,7 +1450,7 @@ function openModelSheet() {
 let paramsReturnToModel = false;
 
 function closeSheets() {
-  for (const id of ['mode-sheet', 'model-sheet', 'model-params-sheet']) { const el = $(id); if (el) el.hidden = true; }
+  for (const id of ['mode-sheet', 'model-sheet', 'model-params-sheet', 'ref-sheet']) { const el = $(id); if (el) el.hidden = true; }
   const back = $('sheet-backdrop');
   if (back) back.hidden = true;
   paramsReturnToModel = false;
@@ -2862,10 +2890,11 @@ async function startRun(task, opts = {}) {
   const rid = opts.runId || ('r' + Date.now().toString(36));
   runState.set(s.id, { ctrl, rid });
   updateBusyUI();
+  const display = opts.displayTask || task;
   let userEntry = opts.userEntry || null;
   if (!userEntry) {
-    if (!s.title || s.title === '新对话') s.title = (opts.title || task).slice(0, 24);
-    userEntry = { t: 'user', text: task, runId: rid, msgLen: (s.messages || []).length };
+    if (!s.title || s.title === '新对话') s.title = (opts.title || display).slice(0, 24);
+    userEntry = { t: 'user', text: display, fullTask: task, runId: rid, msgLen: (s.messages || []).length };
     s.entries.push(userEntry); appendEntry(userEntry); renderConvList();
   }
   const progress = { t: 'progress', runId: rid, steps: [], running: true, task, msgLen: userEntry.msgLen };
@@ -2994,7 +3023,7 @@ async function startRun(task, opts = {}) {
       if (s.id === currentId) appendEntry(en);
     }
     sound('done');
-    if (finalEntry) fetchTitleAndSuggestions(s, task, finalEntry);
+    if (finalEntry) fetchTitleAndSuggestions(s, display, finalEntry);
   } catch (e) {
     sound('error');
     if (live) {
@@ -3102,6 +3131,7 @@ function buildComposerMenu() {
     composerMenu.appendChild(b);
   };
   add('上传文件', () => $('ws-upload').click());
+  add('引用文件', () => openRefSheet());
   add('文件管理', () => openFiles());
   if (plugins.isCapabilityEnabled('editor')) add('代码编辑器', () => openEditor());
   if (['wasm.sqlite', 'wasm.lua', 'wasm.python'].some(c => plugins.isCapabilityEnabled(c))) add('轻量运行器', () => openLab());
@@ -3128,6 +3158,98 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') composerMenu.classList.remove('open'); });
 
+/* ---------- workspace file references ---------- */
+let refFiles = [];
+const refSelected = new Set();
+async function openRefSheet() {
+  refSelected.clear();
+  $('ref-search').value = '';
+  $('ref-list').innerHTML = '<div class="ref-empty">加载中…</div>';
+  $('ref-sheet').hidden = false;
+  $('sheet-backdrop').hidden = false;
+  try {
+    const all = await workspace.listAll('', currentId);
+    refFiles = all.filter(f => f.kind === 'file').sort((a, b) => a.path.localeCompare(b.path));
+    renderRefList();
+  } catch (e) {
+    $('ref-list').innerHTML = '<div class="ref-empty">读取工作区失败：' + esc((e && e.message) || e) + '</div>';
+  }
+  setTimeout(() => { try { $('ref-search').focus(); } catch (e) {} }, 60);
+}
+function renderRefList() {
+  const q = $('ref-search').value.trim().toLowerCase();
+  const list = q ? refFiles.filter(f => f.path.toLowerCase().includes(q)) : refFiles;
+  const box = $('ref-list');
+  if (!list.length) { box.innerHTML = '<div class="ref-empty">' + (refFiles.length ? '没有匹配的文件' : '工作区还没有文件') + '</div>'; updateRefCount(); return; }
+  box.innerHTML = '';
+  for (const f of list.slice(0, 300)) {
+    const row = document.createElement('label'); row.className = 'ref-row';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = refSelected.has(f.path);
+    cb.onchange = () => { if (cb.checked) refSelected.add(f.path); else refSelected.delete(f.path); updateRefCount(); };
+    const p = document.createElement('span'); p.className = 'p'; p.textContent = f.path;
+    const s = document.createElement('span'); s.className = 's';
+    s.textContent = f.size ? (f.size >= 1024 ? Math.ceil(f.size / 1024) + 'K' : f.size + 'B') : '';
+    row.append(cb, p, s); box.appendChild(row);
+  }
+  updateRefCount();
+}
+function updateRefCount() {
+  const b = $('ref-confirm');
+  if (!b) return;
+  b.disabled = !refSelected.size;
+  b.textContent = refSelected.size ? '插入引用 (' + refSelected.size + ')' : '插入引用';
+}
+function closeRefSheet() {
+  $('ref-sheet').hidden = true;
+  const others = ['mode-sheet', 'model-sheet', 'model-params-sheet'].some(id => $(id) && !$(id).hidden);
+  if (!others && $('sheet-backdrop')) $('sheet-backdrop').hidden = true;
+}
+function insertRefs(paths) {
+  if (!paths.length) return;
+  const token = paths.map(p => '@' + p).join(' ');
+  const text = input.value;
+  const pos = input.selectionStart == null ? text.length : input.selectionStart;
+  const before = text.slice(0, pos);
+  const after = text.slice(pos);
+  const pad = before && !/\s$/.test(before) ? ' ' : '';
+  const insert = pad + token + ' ';
+  input.value = before + insert + after;
+  const np = before.length + insert.length;
+  try { input.setSelectionRange(np, np); } catch (e) {}
+  input.focus();
+}
+async function expandFileRefs(task, source) {
+  const re = /(^|[\s(（])@([^\s@，。；;、)）]+)/g;
+  const paths = [];
+  for (const m of String(source || '').matchAll(re)) {
+    const p = m[2].replace(/[.,:;!?]+$/, '');
+    if (p && !paths.includes(p)) paths.push(p);
+  }
+  if (!paths.length) return task;
+  const blocks = [];
+  let used = 0;
+  for (const p of paths.slice(0, 5)) {
+    try {
+      const r = await workspace.read(p, currentId);
+      const text = String((r && r.text) || '');
+      const room = 24000 - used;
+      if (room <= 0) { blocks.push('--- ' + p + ' ---\n[已省略：引用内容超出 24k 字符]'); break; }
+      const slice = text.length > room ? text.slice(0, room) + '\n…[截断]' : text;
+      used += slice.length;
+      blocks.push('--- ' + p + ' ---\n' + slice);
+    } catch (e) {
+      // Ignore @mentions that are not workspace paths (e.g. email addresses);
+      // only report errors for explicit path-like references.
+      if (p.includes('/')) blocks.push('--- ' + p + ' ---\n[读取失败：' + ((e && e.message) || e) + ']');
+    }
+  }
+  return task + '\n\n[用户引用的工作区文件]\n' + blocks.join('\n\n');
+}
+$('ref-close').onclick = closeRefSheet;
+$('ref-search').addEventListener('input', renderRefList);
+$('ref-confirm').onclick = () => { insertRefs([...refSelected]); closeRefSheet(); };
+$('sheet-backdrop').addEventListener('click', closeRefSheet);
+
 async function sendTask() {
   let task = input.value.trim();
   if (!task) return;
@@ -3153,7 +3275,8 @@ async function sendTask() {
   }
   input.value = '';
   sound('send');
-  await startRun(task, { title: original });
+  task = await expandFileRefs(task, original);
+  await startRun(task, { title: original, displayTask: original });
 }
 input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!isBusy()) $('btn-send').click(); }
@@ -3472,6 +3595,7 @@ function fileActions(f, moreEl) {
     openActionMenu(r.left, r.bottom + 4, [
       { label: '编辑', run: () => { openEditor(); openInEditor(f.path); } },
       { label: '预览', run: () => previewFile(f.path) },
+      { label: '引用到输入框', run: () => { insertRefs([f.path]); closeAll(); input.focus(); } },
       { label: '与上一版本对比', run: () => diffFile(f.path) },
       { sep: true },
       { label: '重命名', run: () => renameFile(f.path) },
@@ -4083,9 +4207,10 @@ $('mcp-add').onclick = () => {
 function renderSkills() {
   const box = $('skill-list');
   const list = skills.listSkills();
+  const builtins = list.filter(s => s.builtin);
+  const imported = list.filter(s => !s.builtin);
   box.innerHTML = '';
-  if (!list.length) { box.innerHTML = '<div class="muted">尚未导入 skill。</div>'; return; }
-  for (const s of list) {
+  const rowFor = (s) => {
     const d = document.createElement('div'); d.className = 'mcp-item';
     const row = document.createElement('div'); row.className = 'row1';
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.name + (s.builtin ? ' · 内置' : '');
@@ -4102,7 +4227,21 @@ function renderSkills() {
     row.append(nm, use, del);
     const desc = document.createElement('div'); desc.className = 'url'; desc.textContent = s.description || '';
     d.append(row, desc);
-    box.appendChild(d);
+    return d;
+  };
+  if (imported.length) for (const s of imported) box.appendChild(rowFor(s));
+  else box.innerHTML = '<div class="muted">尚未导入 skill。内置 skill 收在下方。</div>';
+  if (builtins.length) {
+    const det = document.createElement('details');
+    det.style.marginTop = '10px';
+    const sum = document.createElement('summary');
+    sum.textContent = '内置 Skill（' + builtins.length + '）';
+    sum.style.cursor = 'pointer';
+    sum.style.color = 'var(--muted)';
+    sum.style.fontSize = '12px';
+    det.appendChild(sum);
+    for (const s of builtins) det.appendChild(rowFor(s));
+    box.appendChild(det);
   }
 }
 $('skill-import-btn').onclick = () => $('skill-import').click();
