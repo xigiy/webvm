@@ -1138,10 +1138,12 @@ import { browserTools } from './browser-tools.js?v=1';
 import { fallbackLimiter, RateLimitError } from './fallback.js?v=1';
 import { libs } from './libs.js?v=1';
 import { typecheckTool, typecheckSource } from './tscheck.js?v=1';
+import { jsTools } from './js-exec.js?v=1';
 const modelsIsFallback = () => models.isFallbackActive();
 
 Object.assign(tools, webTools);
 Object.assign(tools, wasmTools);
+Object.assign(tools, jsTools);
 Object.assign(tools, browserpodTools);
 // inject workspace into browser tools so they can read HTML files
 for (const [k, def] of Object.entries(browserTools)) {
@@ -1319,7 +1321,7 @@ Object.assign(tools, contextTools);
 const TOOL_PACKS = [
   { id: 'core', name: '核心文件与计划', tools: ['fs.write', 'fs.read', 'fs.list', 'fs.glob', 'fs.grep', 'fs.edit', 'fs.rename', 'fs.mkdir', 'fs.delete', 'plan.update', 'typecheck'] },
   { id: 'web', name: '联网检索', tools: ['web.search', 'web.fetch'] },
-  { id: 'wasm', name: '轻量运行器', tools: ['wasm.sqlite', 'wasm.lua', 'wasm.python'] },
+  { id: 'wasm', name: '轻量运行器', tools: ['wasm.sqlite', 'wasm.lua', 'wasm.python', 'js.exec'] },
   { id: 'sandbox', name: 'Linux 沙箱', tools: ['sandbox.hydrate', 'sandbox.exec', 'sandbox.list'] },
   { id: 'context', name: '向量检索', tools: ['context.index', 'context.search', 'context.read', 'context.grep'] },
   { id: 'pod', name: 'BrowserPod', tools: ['pod.exec', 'pod.write', 'pod.read', 'pod.install'] },
