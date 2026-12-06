@@ -1886,6 +1886,7 @@ async function newSession(kind = 'chat') {
   currentId = s.id;
   viewScope = s.id;
   browseDir = '';
+  updateContextRing();
   try { await workspace.setScope(s.id); } catch (e) {}
   saveSessions();
   renderConvList(); rebuild(); renderUsage();
@@ -1897,6 +1898,7 @@ async function switchSession(id) {
   currentId = id;
   viewScope = id;
   browseDir = '';
+  updateContextRing();
   try { await workspace.setScope(id); } catch (e) {}
   saveSessions();
   renderConvList(); rebuild(); renderUsage();
@@ -1932,6 +1934,7 @@ async function openPartner() {
     s.entries.push({ t: 'system', text: '伙伴模式已开启。这是一个会长期积累的单一对话，可在此持续聊天；提示词可在 设置 → 伙伴 中调整。' });
   }
   currentId = s.id; viewScope = s.id; browseDir = '';
+  updateContextRing();
   try { await workspace.setScope(s.id); } catch (e) {}
   saveSessions(); renderConvList(); rebuild(); renderUsage(); updateBusyUI(); closeAll();
   input.focus();
@@ -2002,6 +2005,7 @@ async function startGroupChat() {
   s.title = topic.slice(0, 18);
   sessions.unshift(s);
   currentId = s.id; viewScope = s.id; browseDir = '';
+  updateContextRing();
   try { await workspace.setScope(s.id); } catch (e) {}
   const ctrl = new AbortController();
   const rid = 'g' + Date.now().toString(36);
