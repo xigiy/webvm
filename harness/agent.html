@@ -281,7 +281,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   .schema-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
   @media (min-width: 900px) {
     .sheet { bottom: 50%; transform: translate(-50%, 50%); border-radius: 16px; border-bottom: 1px solid var(--line-2); max-height: 72vh; }
-    #editor { width: 540px; }
+    #editor { width: min(680px, 58vw); }
   }
   .detail-card { display: flex; align-items: center; gap: 8px; max-width: 880px; margin: 0 auto 8px; padding: 5px 9px; font-size: 11.5px; color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 9px; }
   .detail-card[hidden] { display: none; }
@@ -329,6 +329,15 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   .ed-ai-head { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 6px; }
   .ed-ai textarea { width: 100%; min-height: 54px; resize: vertical; background: var(--input-bg); color: var(--text); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px 10px; font: inherit; outline: none; }
   .ed-ai textarea:focus { border-color: var(--focus); }
+  /* AI + preview inside editor float above the code area instead of squeezing it */
+  #editor .ed-ai, #editor #ed-preview-box.preview {
+    position: absolute; left: 12px; right: 12px; bottom: 44px; z-index: 5;
+    margin: 0; max-height: 62%; overflow: auto;
+    background: var(--panel); border: 1px solid var(--line-2); border-radius: 12px;
+    box-shadow: 0 -8px 32px rgba(0,0,0,.5); padding: 12px;
+  }
+  #editor #ed-preview-box.preview { bottom: 0; max-height: 70%; border-radius: 12px 12px 0 0; }
+  #editor #ed-preview-box.preview iframe { height: 46vh; }
 
   /* ---------- drawers ---------- */
   .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 44; }
@@ -401,15 +410,27 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   .diff .d-ctx { color: var(--text-dim); }
   .diff .d-info { color: var(--muted); }
 
-  /* ---------- editor ---------- */
-  .editor-tree { max-height: 132px; overflow: auto; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 4px; }
-  .editor-tree button { font-size: 11px; padding: 2px 8px; border-radius: 6px; }
+  /* ---------- editor (redesigned) ---------- */
+  .editor-drawer { display: flex; flex-direction: column; padding: 0; overflow: hidden; width: 620px; }
+  .ed-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 12px; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
+  .ed-title { display: flex; align-items: center; gap: 9px; font-size: 15px; }
+  .ed-title b { font-weight: 650; }
+  .ed-logo { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; background: var(--accent-soft); color: var(--accent-bright); font-size: 14px; }
+  .ed-close { margin-left: auto; font-size: 18px; line-height: 1; padding: 3px 9px; }
+  .ed-toolbar { padding: 12px 16px; border-bottom: 1px solid var(--line); flex: 0 0 auto; display: grid; gap: 10px; }
+  .ed-row { display: flex; gap: 8px; }
+  .ed-row select { flex: 0 0 34%; min-width: 0; }
+  .ed-row input { flex: 1; min-width: 0; font: 13px ui-monospace, Menlo, monospace; }
+  .ed-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+  .ed-actions button { font-size: 12.5px; padding: 7px 13px; border-radius: 8px; }
+  .editor-tree { max-height: 96px; overflow: auto; margin: 0; padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 5px; flex: 0 0 auto; border-bottom: 1px solid var(--line); }
+  .editor-tree button { font-size: 11.5px; padding: 4px 10px; border-radius: 7px; }
   .editor-tree button.active { border-color: var(--accent-line); color: var(--accent-bright); background: var(--accent-soft); }
-  .code-wrap { display: flex; border: 1px solid var(--line-2); border-radius: 9px; overflow: hidden; background: var(--code-bg); height: 46vh; }
-  .gutter { margin: 0; width: 40px; flex: 0 0 40px; padding: 9px 7px; text-align: right; color: var(--gutter-text); background: var(--gutter-bg); border-right: 1px solid var(--line); font: 12px/1.55 ui-monospace, Menlo, monospace; overflow: hidden; user-select: none; white-space: pre; }
-  #ed-text { flex: 1; height: 100%; border: 0; border-radius: 0; resize: none; background: transparent; padding: 9px 11px; font: 12px/1.55 ui-monospace, Menlo, monospace; white-space: pre; overflow: auto; tab-size: 2; }
+  .code-wrap { flex: 1 1 auto; min-height: 0; display: flex; border: 0; border-radius: 0; margin: 0; overflow: hidden; background: var(--code-bg); }
+  .gutter { margin: 0; width: 46px; flex: 0 0 46px; padding: 12px 8px; text-align: right; color: var(--gutter-text); background: var(--gutter-bg); border-right: 1px solid var(--line); font: 12.5px/1.6 ui-monospace, Menlo, monospace; overflow: hidden; user-select: none; white-space: pre; }
+  #ed-text { flex: 1; height: 100%; border: 0; border-radius: 0; resize: none; background: transparent; color: var(--editor-text); padding: 12px 14px; font: 12.5px/1.6 ui-monospace, Menlo, monospace; white-space: pre; overflow: auto; tab-size: 2; outline: none; }
   .cm-host { flex: 1; min-width: 0; height: 100%; display: none; overflow: hidden; }
-  .cm-host .CodeMirror { height: 100%; background: var(--code-bg); color: var(--editor-text); font: 12px/1.55 ui-monospace, Menlo, monospace; }
+  .cm-host .CodeMirror { height: 100%; background: var(--code-bg); color: var(--editor-text); font: 12.5px/1.6 ui-monospace, Menlo, monospace; }
   .cm-host .CodeMirror-gutters { background: var(--gutter-bg); border-right: 1px solid var(--line); }
   .cm-host .CodeMirror-linenumber { color: var(--gutter-text); }
   .cm-host .CodeMirror-cursor { border-left: 1px solid var(--accent); }
@@ -425,7 +446,9 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   .cm-host .cm-s-harness .cm-property { color: var(--editor-text); }
   .cm-host .cm-s-harness .cm-operator { color: #89ddff; }
   .cm-host .cm-s-harness .cm-meta { color: var(--muted); }
-  #ed-status { margin-top: 6px; }
+  .ed-foot { flex: 0 0 auto; padding: 8px 16px; border-top: 1px solid var(--line); background: var(--panel); }
+  #ed-status { font-size: 11px; }
+  .code-wrap:focus-within { box-shadow: inset 0 0 0 1px var(--focus); }
 
   /* ---------- terminal ---------- */
   .term { position: fixed; left: 0; right: 0; bottom: 0; height: 44vh; background: var(--term-bg); border-top: 1px solid var(--line-2); z-index: 40; display: none; grid-template-rows: auto 1fr auto; }
@@ -525,13 +548,25 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     .bubble { padding: 8px 11px; }
   }
   @media (max-width: 899px) {
-    #editor { display: flex; flex-direction: column; padding: 12px calc(12px + env(safe-area-inset-right)) 18px; }
-    #editor .editor-tree { max-height: 72px; margin: 6px 0; }
-    #editor .code-wrap { height: calc(100dvh - 330px); min-height: 180px; }
-    #editor #ed-text { font-size: 13px; }
-    #editor .cm-host .cm-editor { font-size: 13px; }
+    /* editor: full-screen, code area maximized, bigger touch targets */
+    #editor { width: 100vw; max-width: 100vw; height: 100dvh; padding-bottom: env(safe-area-inset-bottom); }
+    #editor .ed-head { padding: 12px 14px 10px; }
+    #editor .ed-title { font-size: 15px; }
+    #editor .ed-close { font-size: 22px; padding: 4px 10px; }
+    #editor .ed-toolbar { padding: 10px 12px; gap: 8px; }
+    #editor .ed-row select { flex: 0 0 36%; }
+    #editor .ed-actions { gap: 6px; }
+    #editor .ed-actions button { flex: 1 1 auto; min-width: 62px; padding: 9px 8px; font-size: 12.5px; }
+    #editor .editor-tree { max-height: 60px; padding: 8px 12px; gap: 5px; flex-wrap: nowrap; overflow-x: auto; }
+    #editor .editor-tree button { flex: 0 0 auto; padding: 6px 11px; font-size: 12px; }
+    #editor .code-wrap { flex: 1 1 auto; min-height: 0; }
+    #editor .gutter { width: 38px; flex-basis: 38px; padding: 10px 6px; font-size: 13px; }
+    #editor #ed-text { font-size: 14px; padding: 10px 11px; }
+    #editor .cm-host .cm-editor { font-size: 14px; }
     #editor .cm-host .cm-scroller { -webkit-overflow-scrolling: touch; }
-    #editor .code-wrap:focus-within { border-color: var(--focus); }
+    #editor .ed-foot { padding: 7px 12px; }
+    #editor .ed-foot #ed-status { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #editor .ed-ai, #editor #ed-preview-box.preview { left: 8px; right: 8px; bottom: 40px; max-height: 66%; padding: 10px; }
     .drawer.plugin.floating { right: 8px; left: 8px; width: auto; bottom: calc(66px + env(safe-area-inset-bottom)); height: min(480px, 66vh); }
   }
   @media (max-width: 560px) {
@@ -697,27 +732,35 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   <pre id="vm-data" class="mini-pre" style="display:none"></pre>
 </aside>
 
-<aside class="drawer" id="editor">
-  <h2>编辑器 <button id="editor-close" class="icon">关闭</button></h2>
-  <label>工作区</label>
-  <select id="ed-scope"></select>
-  <div class="editor-tree" id="ed-files"></div>
-  <div class="btn-row" style="margin-top:0">
-    <button id="ed-new">新建</button>
-    <button id="ed-save" class="primary">保存</button>
-    <button id="ed-preview">预览</button>
-    <button id="ed-download">下载</button>
-    <button id="ed-ai-toggle">AI</button>
+<aside class="drawer editor-drawer" id="editor">
+  <header class="ed-head">
+    <div class="ed-title"><span class="ed-logo">⌘</span><b>编辑器</b></div>
+    <button id="editor-close" class="icon ed-close" title="关闭">×</button>
+  </header>
+  <div class="ed-toolbar">
+    <div class="ed-row">
+      <select id="ed-scope" title="工作区" aria-label="工作区"></select>
+      <input id="ed-name" placeholder="文件名，例如 index.html" title="文件名">
+    </div>
+    <div class="ed-actions">
+      <button id="ed-new" title="新建文件">＋ 新建</button>
+      <button id="ed-save" class="primary" title="保存">保存</button>
+      <button id="ed-preview" title="预览">预览</button>
+      <button id="ed-download" title="下载">下载</button>
+      <button id="ed-ai-toggle" title="AI 修改">✦ AI</button>
+    </div>
   </div>
-  <input id="ed-name" placeholder="文件名，例如 index.html" style="margin-top:8px">
-  <div class="code-wrap" id="ed-cm-wrap" style="margin-top:8px">
+  <div class="editor-tree" id="ed-files" title="工作区文件"></div>
+  <div class="code-wrap" id="ed-cm-wrap">
     <pre class="gutter" id="ed-gutter">1</pre>
     <textarea id="ed-text" spellcheck="false" placeholder="选择或新建一个文件开始编辑…"></textarea>
     <div id="ed-cm" class="cm-host"></div>
   </div>
-  <div class="muted" id="ed-status">Ctrl/Cmd+S 保存 · Tab 缩进 · Ctrl/Cmd+Enter 预览</div>
+  <footer class="ed-foot">
+    <span class="muted" id="ed-status">Ctrl/Cmd+S 保存 · Tab 缩进 · Ctrl/Cmd+Enter 预览</span>
+  </footer>
   <div class="ed-ai" id="ed-ai">
-    <div class="ed-ai-head"><b>AI 修改</b><span class="muted" id="ed-ai-scope">整文件</span><span class="grow"></span><button id="ed-ai-close" class="icon">×</button></div>
+    <div class="ed-ai-head"><b>✦ AI 修改</b><span class="muted" id="ed-ai-scope">整文件</span><span class="grow"></span><button id="ed-ai-close" class="icon">×</button></div>
     <textarea id="ed-ai-input" placeholder="例如：把这个文件重置为 TypeScript / 加上错误处理 / 提取函数…"></textarea>
     <div class="btn-row">
       <button id="ed-ai-run" class="primary">生成并应用</button>
