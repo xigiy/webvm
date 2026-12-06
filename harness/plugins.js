@@ -10,7 +10,33 @@ import { zipStore } from './zip.js?v=19';
 const LS_KEY = 'agent-plugins';
 const DIR = 'agent-plugins';
 
-export const PERMISSIONS = ['storage', 'fs:read', 'fs:write', 'clipboard', 'notify', 'agent'];
+export const PERMISSIONS = ['storage', 'fs:read', 'fs:write', 'clipboard', 'notify', 'agent', 'tools', 'events'];
+
+/* ---------- v2: plugin-contributed tools + event bus --------------------
+ * Plugins with the `tools` permission can register tools for the agent. The
+ * host calls the plugin back to execute them. Tools unregister when the plugin
+ * is destroyed (reversible effects, like DeepSeek Harness/Cordis). */
+const contributedTools = new Map(); // toolName -> { pluginId, def }
+const toolListeners = new Map();     // pluginId -> Set<toolName>
+export function listContributedTools() {
+  const out = {};
+  for (const [name, rec] of contributedTools) out[name] = rec.def;
+  return out;
+}
+export function unregisterPluginTools(pluginId) {
+  const names = toolListeners.get(pluginId) || [];
+  for (const n of names) {
+    if (contributedTools.get(n)?.pluginId === pluginId) contributedTools.delete(n);
+  }
+  toolListeners.delete(pluginId);
+}
+const eventBus = new Map(); // event -> Set<{pluginId, fn}>
+function emitEvent(name, payload) {
+  for (const [evt, set] of eventBus) {
+    if (evt !== name) continue;
+    for (const sub of [...set]) { try { sub.fn(payload); } catch (e) {} }
+  }
+}
 
 /* ---------- official plugins ----------
  * These wrap the capabilities that used to be hard-wired (and CDN loaded).
@@ -221,8 +247,26 @@ function bridge(cfg) {
       if (!p) return;
       pending.delete(d.id);
       if (d.error) p.reject(new Error(d.error)); else p.resolve(d.result);
-    } else if (d.kind === 'host-event' && window.HarnessPlugin && typeof window.HarnessPlugin.onHostEvent === 'function') {
-      try { window.HarnessPlugin.onHostEvent(d.name, d.payload); } catch (err) {}
+    } else if (d.kind === 'host-event') {
+      // Tool call from host -> dispatch to plugin's onToolCall handler.
+      if (d.name === 'tool-call') {
+        var payload = d.payload || {};
+        var respond = function(result, error) {
+          parent.postMessage({ __harness: 1, kind: 'call', id: ++seq, method: 'tools.result', params: { callId: payload.callId, result: result, error: error } }, '*');
+        };
+        try {
+          var fn = window.HarnessPlugin && window.HarnessPlugin.onToolCall;
+          if (typeof fn !== 'function') throw new Error('插件未实现 onToolCall');
+          var ret = fn(payload.name, payload.args || {});
+          if (ret && typeof ret.then === 'function') {
+            ret.then(function(r) { respond(r); }, function(e) { respond(null, String(e && e.message || e)); });
+          } else respond(ret);
+        } catch (err) { respond(null, String(err && err.message || err)); }
+        return;
+      }
+      if (window.HarnessPlugin && typeof window.HarnessPlugin.onHostEvent === 'function') {
+        try { window.HarnessPlugin.onHostEvent(d.name, d.payload); } catch (err) {}
+      }
     }
   });
   window.Harness = {
@@ -247,7 +291,24 @@ function bridge(cfg) {
       addButton: function(opts) { return call('ui.addButton', opts || {}); },
       removeButton: function(id) { return call('ui.removeButton', { id: id }); },
       toast: function(t) { return call('ui.toast', { text: t }); }
-    }
+    },
+    tools: {
+      register: function(def) { return call('tools.register', { def: def }); },
+      unregister: function(name) { return call('tools.unregister', { name: name }); }
+    },
+    events: {
+      emit: function(name, payload) { return call('events.emit', { name: name, payload: payload }); },
+      subscribe: function(name) { return call('events.subscribe', { name: name }); },
+      on: function(name, handler) {
+        window.addEventListener('message', function(e) {
+          var d = e.data;
+          if (d && d.__harness === 1 && d.kind === 'host-event' && d.name === 'event:' + name) {
+            try { handler(d.payload); } catch (err) {}
+          }
+        });
+      }
+    },
+    services: { list: function() { return call('services.list', {}); } }
   };
   window.HarnessPlugin = window.HarnessPlugin || {};
   parent.postMessage({ __harness: 1, kind: 'ready' }, '*');
@@ -360,6 +421,9 @@ export async function createRuntime(plugin, iframe, opts) {
   };
   const has = (perm) => (plugin.permissions || []).includes(perm);
   let closed = false;
+  const subsByPlugin = []; // event subscriptions to clean up on destroy
+  let toolCallSeq = 0;
+  const toolPending = new Map(); // callId -> {resolve, reject, timer}
 
   const handlers = {
     'storage.get': (p) => {
@@ -433,9 +497,71 @@ export async function createRuntime(plugin, iframe, opts) {
       if (typeof opts.onToast === 'function') opts.onToast(String(p.text ?? '').slice(0, 300));
       return true;
     },
+    // v2: plugin-contributed tools (requires 'tools' permission).
+    'tools.register': (p) => {
+      if (!has('tools')) throw new Error('缺少 tools 权限');
+      const def = p && p.def ? p.def : {};
+      const name = String(def.name || p.name || '').trim();
+      if (!name || !/^[a-zA-Z0-9_.-]+$/.test(name)) throw new Error('工具名无效');
+      if (contributedTools.has(name) && contributedTools.get(name).pluginId !== plugin.id) {
+        throw new Error('工具名已被占用: ' + name);
+      }
+      contributedTools.set(name, {
+        pluginId: plugin.id,
+        def: {
+          requiresSandbox: !!def.requiresSandbox,
+          description: String(def.description || name).slice(0, 1024),
+          parameters: def.parameters && typeof def.parameters === 'object' ? def.parameters : { type: 'object', properties: {} }
+        }
+      });
+      if (!toolListeners.has(plugin.id)) toolListeners.set(plugin.id, new Set());
+      toolListeners.get(plugin.id).add(name);
+      return { ok: true, name };
+    },
+    'tools.result': (p) => {
+      const callId = String(p.callId || '');
+      const pend = toolPending.get(callId);
+      if (!pend) return { ok: false, error: '未知的调用 ID' };
+      clearTimeout(pend.timer);
+      toolPending.delete(callId);
+      if (p.error) pend.reject(new Error(String(p.error)));
+      else pend.resolve(p.result);
+      return { ok: true };
+    },
+    'tools.unregister': (p) => {
+      if (!has('tools')) throw new Error('缺少 tools 权限');
+      const name = String(p.name || '');
+      if (contributedTools.get(name)?.pluginId === plugin.id) contributedTools.delete(name);
+      const set = toolListeners.get(plugin.id); if (set) set.delete(name);
+      return { ok: true };
+    },
+    // v2: event bus for plugin <-> plugin / plugin <-> host collaboration.
+    'events.emit': (p) => {
+      if (!has('events')) throw new Error('缺少 events 权限');
+      emitEvent(String(p.name || ''), p.payload);
+      return { ok: true };
+    },
+    'events.subscribe': (p) => {
+      if (!has('events')) throw new Error('缺少 events 权限');
+      const name = String(p.name || '');
+      if (!eventBus.has(name)) eventBus.set(name, new Set());
+      const sub = { pluginId: plugin.id, fn: (payload) => {
+        try { iframe.contentWindow.postMessage({ __harness: 1, kind: 'host-event', name: 'event:' + name, payload }, '*'); }
+        catch (e) {}
+      } };
+      eventBus.get(name).add(sub);
+      subsByPlugin.push({ pluginId: plugin.id, name, sub });
+      return { ok: true };
+    },
+    'services.list': () => ({
+      workspace: { list: 'fs.list', read: 'fs.read', write: 'fs.write' },
+      settings: 'read-only via info',
+      events: has('events') ? 'available' : 'requires events permission'
+    }),
     'info': () => ({
       id: plugin.id, name: plugin.name, version: plugin.version,
-      trial: trial, permissions: plugin.permissions || []
+      trial: trial, permissions: plugin.permissions || [],
+      services: ['storage', 'fs', 'clipboard', 'notify', 'agent', 'tools', 'events']
     })
   };
 
@@ -458,9 +584,120 @@ export async function createRuntime(plugin, iframe, opts) {
     send(name, payload) {
       try { iframe.contentWindow.postMessage({ __harness: 1, kind: 'host-event', name, payload }, '*'); } catch (e) {}
     },
+    // Ask this plugin to execute one of its registered tools.
+    callTool(name, args, timeoutMs = 30000) {
+      return new Promise((resolve, reject) => {
+        if (closed) { reject(new Error('插件已停止')); return; }
+        const callId = ++toolCallSeq + ':' + plugin.id;
+        const timer = setTimeout(() => {
+          toolPending.delete(callId);
+          reject(new Error('工具调用超时: ' + name));
+        }, Math.max(1000, timeoutMs));
+        toolPending.set(callId, { resolve, reject, timer });
+        iframe.contentWindow.postMessage({ __harness: 1, kind: 'host-event', name: 'tool-call', payload: { callId, name, args: args || {} } }, '*');
+      });
+    },
     destroy() {
       closed = true;
       window.removeEventListener('message', onMessage);
+      unregisterPluginTools(plugin.id);
+      for (const p of toolPending.values()) { clearTimeout(p.timer); p.reject(new Error('插件已停止')); }
+      toolPending.clear();
+      for (const s of subsByPlugin) {
+        const set = eventBus.get(s.name);
+        if (set) { set.delete(s.sub); if (!set.size) eventBus.delete(s.name); }
+      }
     }
   };
+}
+
+/* ---------- v2: plugin marketplace (installable templates) ---------------
+ * Curated plugins that demonstrate v2 capabilities (tools / events / UI).
+ * Each is a self-contained HTML doc; installing stores it like a custom plugin.
+ */
+const marketHtml = (title, body) => `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+<style>body{margin:0;font:14px/1.6 -apple-system,"PingFang SC",sans-serif;background:#0f141b;color:#dbe3ee;padding:16px}
+h2{font-size:15px;margin:0 0 4px}p{color:#8d99ab;font-size:12px;margin:0 0 14px}
+button{background:#1a2330;color:#cfd8e6;border:1px solid #2a3344;border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit}
+input,select{background:#0b0f17;color:#e2e7ef;border:1px solid #2a3344;border-radius:8px;padding:7px 9px;font:inherit;width:100%;box-sizing:border-box}
+pre{background:#070a10;border:1px solid #1e2633;border-radius:8px;padding:10px;white-space:pre-wrap;word-break:break-all;font-size:12px;color:#b9c5da;max-height:260px;overflow:auto}
+.row{display:flex;gap:8px;align-items:center;margin:8px 0}.muted{color:#8d99ab;font-size:12px}</style></head>
+<body>${body}<script>window.HarnessPlugin=window.HarnessPlugin||{};<\/script></body></html>`;
+
+export const PLUGIN_MARKET = [
+  {
+    id: 'market-calculator', name: '计算器工具', version: '1.0', category: '工具',
+    description: '给 Agent 注册一个 calculator 工具，可做算术表达式求值。需 tools 权限。',
+    permissions: ['tools'],
+    html: marketHtml('计算器工具', `<h2>计算器工具</h2><p>安装并启用后，注册 calculator 工具给 Agent。此面板显示调用日志。</p>
+<pre id="log">等待调用…</pre>
+<script>
+(function(){
+  var log=document.getElementById('log');
+  window.HarnessPlugin.onToolCall=function(name,args){
+    if(name!=='calculator') throw new Error('未知工具: '+name);
+    var expr=String(args.expr||'');
+    var result;
+    try { result=Function('"use strict";return ('+expr+')')(); }
+    catch(e){ throw new Error('表达式无效: '+e.message); }
+    log.textContent='调用: '+expr+'\\n结果: '+result;
+    return { expression: expr, result: result };
+  };
+  window.Harness.tools.register({name:'calculator',description:'Evaluate a math expression and return the numeric result.',parameters:{type:'object',properties:{expr:{type:'string',description:'math expression e.g. 2+3*4'}},required:['expr']}});
+})();
+<\/script>`)
+  },
+  {
+    id: 'market-notes', name: '快速笔记', version: '1.0', category: '效率',
+    description: '带存储的笔记面板，笔记保存在本地。需 storage 权限。',
+    permissions: ['storage'],
+    html: marketHtml('快速笔记', `<h2>快速笔记</h2><p>内容保存在本地存储，刷新不丢失。</p>
+<textarea id="t" rows="8" style="width:100%;background:#0b0f17;color:#e2e7ef;border:1px solid #2a3344;border-radius:8px;padding:9px"></textarea>
+<div class="row"><button id="save">保存</button><span class="muted" id="s"></span></div>
+<script>
+(function(){
+  var t=document.getElementById('t'),s=document.getElementById('s');
+  window.Harness.storage.get('note').then(function(v){ if(v) t.value=v; });
+  document.getElementById('save').onclick=function(){ window.Harness.storage.set('note',t.value).then(function(){s.textContent='已保存';setTimeout(function(){s.textContent='';},1500);}); };
+})();
+<\/script>`)
+  },
+  {
+    id: 'market-http', name: 'HTTP 请求器', version: '1.0', category: '工具',
+    description: '给 Agent 注册 http_get 工具，可发起 GET 请求（CORS 允许时）。需 tools 权限。',
+    permissions: ['tools'],
+    html: marketHtml('HTTP 请求器', `<h2>HTTP 请求工具</h2><p>注册 http_get 工具，返回状态码与响应文本（最多 4000 字符）。</p>
+<pre id="log">等待调用…</pre>
+<script>
+(function(){
+  var log=document.getElementById('log');
+  window.HarnessPlugin.onToolCall=async function(name,args){
+    if(name!=='http_get') throw new Error('未知工具: '+name);
+    var url=String(args.url||''); if(!url) throw new Error('缺少 url');
+    var r=await fetch(url); var text=await r.text();
+    log.textContent='GET '+url+'\\n状态: '+r.status;
+    return { status: r.status, ok: r.ok, body: text.slice(0,4000) };
+  };
+  window.Harness.tools.register({name:'http_get',description:'HTTP GET a URL and return status and body (CORS permitting).',parameters:{type:'object',properties:{url:{type:'string',description:'absolute URL'}},required:['url']}});
+})();
+<\/script>`)
+  }
+];
+
+export async function installFromMarket(id) {
+  const item = PLUGIN_MARKET.find(x => x.id === id);
+  if (!item) throw new Error('插件不存在');
+  const meta = {
+    id: 'mkt-' + id + '-' + Date.now().toString(36),
+    name: item.name, version: item.version,
+    description: item.description,
+    permissions: item.permissions || [],
+    enabled: false,
+    trialSeconds: 30,
+    category: item.category,
+    fromMarket: id
+  };
+  await savePlugin(meta, item.html);
+  return meta;
 }
