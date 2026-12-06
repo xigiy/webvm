@@ -2,14 +2,14 @@
 // Caches harness static assets so the UI opens without a network.
 // Strategy: NETWORK-FIRST for code (always fresh), cache fallback offline.
 // Bump CACHE_VERSION whenever assets change; old caches are purged on activate.
-const CACHE_VERSION = 'v3';
+const CACHE_VERSION = 'v4';
 const CACHE = 'ha-harness-' + CACHE_VERSION;
 const ASSETS = [
   './', './agent.html', './index.html',
   './config.js', './diag.js', './agent.js', './provider.js', './models.js', './fallback.js',
   './custom-tools.js', './web.js', './mcp.js', './skills.js', './wasm.js',
   './plugins.js', './zip.js', './editor.js', './context-index.js',
-  './browserpod.js', './browser-tools.js', './libs.js', './tscheck.js', './offline-sw.js',
+  './browserpod.js', './browser-tools.js', './js-exec.js', './js-worker.js', './libs.js', './tscheck.js', './offline-sw.js',
   './vm-worker.js', './vm-main.js',
   './xterm/xterm.css', './xterm/xterm.js',
   './vendor/cm6.js', './vendor/fengari/fengari-web.js',
