@@ -14,6 +14,7 @@
     --radius: 10px;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; }
   body { margin: 0; font: 14px/1.6 -apple-system, "Segoe UI", Roboto, "PingFang SC", sans-serif; background: var(--bg); color: var(--text); }
   button { background: #161d28; color: #cfd8e6; border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 11px; font: inherit; cursor: pointer; transition: background .14s, border-color .14s, color .14s; }
@@ -139,6 +140,8 @@
   .mc-model-row .mr-sub { font-size: 10.5px; color: var(--muted); }
   .mc-model-row input[type=checkbox] { width: 15px; height: 15px; }
   .legacy-hidden { display: none; }
+  .mode-card { border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); padding: 10px; margin: 8px 0; display: grid; gap: 6px; }
+  .mode-card b { font-size: 13px; }
   .ct-list { display: grid; gap: 2px; margin: 8px 0; }
   .ct-code { font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre; }
   .schema-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
@@ -397,6 +400,7 @@
       <button id="btn-conv" class="icon mobile-only">☰</button>
       <div class="brand mobile-only">WebVM <span>Harness</span></div>
       <span class="pill"><i class="dot" id="d-sandbox"></i><span id="s-sandbox">CACHE</span></span>
+      <span class="pill" id="s-mode">常规</span>
       <span class="pill desk-only" id="s-coi">coi: ?</span>
       <span class="grow"></span>
       <span id="plugin-buttons" style="display:flex;gap:6px"></span>
@@ -508,6 +512,7 @@
   <h2>设置 <button id="btn-close" class="icon">关闭</button></h2>
   <div class="tabs" id="set-tabs">
     <button class="tab active" data-panel="model">模型</button>
+    <button class="tab" data-panel="modes">模式</button>
     <button class="tab" data-panel="prompt">提示</button>
     <button class="tab" data-panel="partner">伙伴</button>
     <button class="tab" data-panel="env">环境</button>
@@ -530,10 +535,29 @@
     <h3>模型库</h3>
     <div class="muted">启用的模型会出现在输入框的模型卡片中；点「…」可单独调参。</div>
     <div id="mc-models" class="mc-models"></div>
-    <h3>模式（临时）</h3>
-    <label class="check"><input id="m-create" type="checkbox"> 创造模式（优先生成可安装插件 / 网页）</label>
     <div class="legacy-hidden">
+      <input id="m-create" type="checkbox">
       <input id="m-base"><input id="m-key"><input id="m-model"><input id="m-effort" type="checkbox">
+    </div>
+  </div>
+
+  <div class="panel" data-panel="modes">
+    <h3>三种独立模式</h3>
+    <div class="muted">新建对话时选择模式；每个对话固定使用所选模式。</div>
+    <div class="mode-card">
+      <b>常规模式</b>
+      <div class="muted">长线运营：持续项目、文件与搜索，默认不启动 VM。</div>
+      <button id="mode-new-chat">新建常规对话</button>
+    </div>
+    <div class="mode-card">
+      <b>创造模式</b>
+      <div class="muted">全栈立刻创作：沙箱、预览、子代理、插件打包；群聊作为创造模式内的功能。</div>
+      <button id="mode-new-create">新建创造对话</button>
+    </div>
+    <div class="mode-card">
+      <b>伙伴模式</b>
+      <div class="muted">单一长期对话，自定义人格与基础工具，不新建多个会话。</div>
+      <button id="mode-new-partner">打开伙伴模式</button>
     </div>
   </div>
 
@@ -705,6 +729,26 @@
 </aside>
 
 <div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+<section class="sheet" id="mode-sheet" hidden aria-label="选择模式">
+  <div class="sheet-head">
+    <b>选择模式</b>
+    <button id="mode-sheet-close" class="sheet-x" title="关闭">×</button>
+  </div>
+  <div class="sheet-body">
+    <div class="model-row" data-mode="chat">
+      <div class="model-ico">常</div>
+      <div class="mr-main"><div class="mr-name">常规模式</div><div class="mr-sub">长线运营：持续项目、文件与搜索，默认不启动 VM</div></div>
+    </div>
+    <div class="model-row" data-mode="create">
+      <div class="model-ico">创</div>
+      <div class="mr-main"><div class="mr-name">创造模式</div><div class="mr-sub">全栈立刻创作：沙箱、预览、子代理与插件打包</div></div>
+    </div>
+    <div class="model-row" data-mode="partner">
+      <div class="model-ico">伙</div>
+      <div class="mr-main"><div class="mr-name">伙伴模式</div><div class="mr-sub">单一长期对话，自定义人格，基础工具</div></div>
+    </div>
+  </div>
+</section>
 <section class="sheet" id="model-sheet" hidden aria-label="模型">
   <div class="sheet-head">
     <b>模型</b>
@@ -805,7 +849,7 @@ function applyCapabilityGates() {
   else delete tools['subagent.run'];
   const setEntry = (id, on) => { const el = $(id); if (el) el.style.display = on ? '' : 'none'; };
   setEntry('btn-partner', plugins.isCapabilityEnabled('mode.partner'));
-  setEntry('btn-group-chat', plugins.isCapabilityEnabled('orchestrate'));
+  setEntry('btn-group-chat', false);
   setEntry('btn-editor', plugins.isCapabilityEnabled('editor'));
   setEntry('btn-term', plugins.isCapabilityEnabled('sandbox'));
   setEntry('btn-lab', ['wasm.sqlite', 'wasm.lua', 'wasm.python'].some(c => plugins.isCapabilityEnabled(c)));
@@ -1093,16 +1137,26 @@ function openModelSheet() {
   back.hidden = false;
 }
 
+let paramsReturnToModel = false;
+
 function closeSheets() {
-  for (const id of ['model-sheet', 'model-params-sheet']) { const el = $(id); if (el) el.hidden = true; }
+  for (const id of ['mode-sheet', 'model-sheet', 'model-params-sheet']) { const el = $(id); if (el) el.hidden = true; }
   const back = $('sheet-backdrop');
   if (back) back.hidden = true;
+  paramsReturnToModel = false;
 }
 
 function closeParams() {
   const s = $('model-params-sheet');
   if (s) s.hidden = true;
-  if ($('model-sheet') && $('model-sheet').hidden && $('sheet-backdrop')) $('sheet-backdrop').hidden = true;
+  if (paramsReturnToModel && $('model-sheet')) {
+    $('model-sheet').hidden = false;
+    renderModelSheet();
+    if ($('sheet-backdrop')) $('sheet-backdrop').hidden = false;
+  } else if ($('sheet-backdrop')) {
+    $('sheet-backdrop').hidden = true;
+  }
+  paramsReturnToModel = false;
 }
 
 function renderModelSheet() {
@@ -1167,6 +1221,8 @@ function openModelParams(key) {
   const back = $('sheet-backdrop');
   if (!sheet) return;
   $('model-params-title').textContent = m.label || m.id;
+  paramsReturnToModel = !$('model-sheet').hidden;
+  if (paramsReturnToModel) $('model-sheet').hidden = true;
   const p = m.params || {};
   $('model-params-body').innerHTML =
     '<label>显示名</label><input id="mp-label" value="' + esc(m.label || m.id) + '">' +
@@ -1349,6 +1405,47 @@ function initCustomTools() {
 
 initCustomTools();
 
+/* ---------- conversation modes ---------- */
+function openModeSheet() {
+  closeSheets();
+  const sheet = $('mode-sheet');
+  const back = $('sheet-backdrop');
+  if (!sheet || !back) return;
+  sheet.hidden = false;
+  back.hidden = false;
+}
+
+async function chooseMode(mode) {
+  closeSheets();
+  if (mode === 'partner') { await openPartner(); return; }
+  await newSession(mode === 'create' ? 'create' : 'chat');
+  closeAll();
+  input.focus();
+}
+
+function updateModeUI() {
+  const s = cur();
+  const label = s && s.kind === 'create' ? '创造' : s && s.kind === 'partner' ? '伙伴' : s && s.kind === 'group' ? '群聊' : '常规';
+  const pill = $('s-mode');
+  if (pill) pill.textContent = label;
+  if (!input) return;
+  if (s && s.kind === 'create') input.placeholder = '描述要创造的插件、网页或应用，例如：做一个番茄钟插件';
+  else if (s && s.kind === 'partner') input.placeholder = '和伙伴聊聊，或让它帮你处理日常任务';
+  else input.placeholder = '给 agent 一个任务，例如：在工作区写 index.html，然后用文件预览打开';
+}
+
+function initModes() {
+  if ($('mode-sheet-close')) $('mode-sheet-close').onclick = closeSheets;
+  for (const row of document.querySelectorAll('#mode-sheet [data-mode]')) {
+    row.onclick = () => chooseMode(row.getAttribute('data-mode'));
+  }
+  if ($('mode-new-chat')) $('mode-new-chat').onclick = () => { closeAll(); chooseMode('chat'); };
+  if ($('mode-new-create')) $('mode-new-create').onclick = () => { closeAll(); chooseMode('create'); };
+  if ($('mode-new-partner')) $('mode-new-partner').onclick = () => { closeAll(); chooseMode('partner'); };
+}
+
+initModes();
+
 /* ---------- prompt project files ---------- */
 const DOC_TEMPLATES = {
   'SOUL.md': '# SOUL\n\n（在这里写下稳定的偏好、语气与价值观。Agent 每次运行都会读取本文件。）\n',
@@ -1411,6 +1508,13 @@ const SESS_KEY = 'agent-sessions';
 const USAGE_KEY = 'agent-usage';
 let sessions = [];
 try { sessions = JSON.parse(localStorage.getItem(SESS_KEY) || '[]'); } catch (e) {}
+if (settings.creation) {
+  for (const s of sessions) if (!s.kind || s.kind === 'chat') s.kind = 'create';
+  settings.creation = false;
+  $('m-create').checked = false;
+  saveSettings();
+  try { applyCapabilityGates(); } catch (e) {}
+}
 let currentId = localStorage.getItem('agent-current') || '';
 let usage = { prompt: 0, completion: 0, total: 0, runs: 0 };
 try { usage = { ...usage, ...JSON.parse(localStorage.getItem(USAGE_KEY) || '{}') }; } catch (e) {}
@@ -1418,7 +1522,7 @@ let viewScope = currentId;
 
 const newSessionObj = (kind) => ({
   id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
-  title: kind === 'partner' ? '伙伴' : kind === 'group' ? '群聊' : '新对话',
+  title: kind === 'partner' ? '伙伴' : kind === 'group' ? '群聊' : kind === 'create' ? '新创造' : '新对话',
   kind: kind || 'chat',
   entries: [], messages: [],
   usage: { prompt: 0, completion: 0, total: 0, runs: 0 }
@@ -1441,8 +1545,8 @@ saveSessions();
 
 try { await workspace.setScope(currentId); }
 catch (e) { console.warn('workspace unavailable:', e); }
-async function newSession() {
-  const s = newSessionObj();
+async function newSession(kind = 'chat') {
+  const s = newSessionObj(kind);
   sessions.unshift(s);
   currentId = s.id;
   viewScope = s.id;
@@ -1915,6 +2019,7 @@ function attachMsgMenu(node, entry) {
 function rebuild() {
   transcript.innerHTML = '';
   for (const e of cur().entries) appendEntry(e);
+  updateModeUI();
 }
 
 /* ---------- message context menu ---------- */
@@ -2186,10 +2291,11 @@ function creationPrompt() {
 }
 async function buildSystemPrompt() {
   const s = cur();
+  const creating = settings.creation || !!(s && s.kind === 'create');
   if (s && s.kind === 'partner') {
     const p = String($('m-partner-prompt').value || '').trim() || PARTNER_DEFAULT_PROMPT;
     const parts = [p];
-    if (settings.creation) parts.push(creationPrompt());
+    if (creating) parts.push(creationPrompt());
     const soul = await readWorkspaceDoc('SOUL.md');
     if (soul && soul.text.trim()) parts.push('## SOUL.md\n' + soul.text.trim());
     return parts.join('\n\n');
@@ -2197,7 +2303,7 @@ async function buildSystemPrompt() {
   const parts = [DEFAULT_SYSTEM];
   const custom = String($('m-prompt').value || '').trim();
   if (custom) parts.push('## 用户自定义提示词\n' + custom.slice(0, 12000));
-  if (settings.creation) parts.push(creationPrompt());
+  if (creating) parts.push(creationPrompt());
   const soul = await readWorkspaceDoc('SOUL.md');
   if (soul && soul.text.trim()) parts.push('## SOUL.md\n' + soul.text.trim());
   const agents = await readWorkspaceDoc('AGENTS.md');
@@ -2287,12 +2393,16 @@ async function startRun(task, opts = {}) {
   let finalStats = null;
   try {
     const model = opts.model || await currentProvider();
+    const baseReg = opts.registry || (s.kind === 'partner' ? partnerRegistry() : tools);
+    const registry = { ...baseReg };
+    if (s.kind === 'create' || settings.creation) registry['plugin.package'] = pluginPackageTool;
+    else delete registry['plugin.package'];
     const h = new Harness({
       model,
       history: s.messages || [],
       signal: ctrl.signal,
       scope: s.id,
-      registry: opts.registry || (s.kind === 'partner' ? partnerRegistry() : tools),
+      registry,
       approve: opts.skipApproval ? null : defaultApprove(),
       onStep: async (n, messages) => {
         try {
@@ -2470,6 +2580,7 @@ function buildComposerMenu() {
   add('文件管理', () => openFiles());
   if (plugins.isCapabilityEnabled('editor')) add('代码编辑器', () => openEditor());
   if (['wasm.sqlite', 'wasm.lua', 'wasm.python'].some(c => plugins.isCapabilityEnabled(c))) add('轻量运行器', () => openLab());
+  if (cur().kind === 'create' && plugins.isCapabilityEnabled('orchestrate')) add('多角色群聊', () => openGroupChat());
   add('插件面板', () => openSettingsTab('plugins'));
   add('更换模型', () => openModelSheet());
   if (plugins.isCapabilityEnabled('ui.details')) add('调用详情', () => { const c = $('detail-card'); if (c.hidden) { showDetail(); if (c.hidden) addSystem('请先在 设置 → 外观 开启详情卡片，并确认「调用详情」系统插件已启用。'); } else c.hidden = true; });
@@ -2582,7 +2693,7 @@ $('lab-close').onclick = closeAll;
 $('btn-open-lab').onclick = () => openLab();
 $('btn-term').onclick = openTerm;
 overlay.onclick = closeAll;
-$('btn-new-conv').onclick = async () => { await newSession(); closeAll(); input.focus(); };
+$('btn-new-conv').onclick = async () => { openModeSheet(); };
 $('btn-partner').onclick = () => openPartner();
 $('btn-open-partner').onclick = () => openPartner();
 $('btn-group-chat').onclick = () => openGroupChat();
