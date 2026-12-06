@@ -3949,7 +3949,7 @@ async function sendTask() {
       }
     }
   }
-  if (!models.hasUsableModel()) {
+  if (!models.hasUsableModel() && !models.isFallbackActive()) {
     addSystem('先在 设置 → 模型 中添加提供商和可用模型。');
     openSettingsTab('model');
     return;
