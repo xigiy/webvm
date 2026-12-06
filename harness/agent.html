@@ -963,14 +963,20 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
 
   <div class="panel" data-panel="plugins">
     <h3>插件</h3>
-    <div class="muted">官方插件是内置能力（编辑器 / 运行器 / Linux 沙箱），停用后会真正移除对应入口与工具。自定义插件是单文件 HTML，运行在无同源权限的沙箱 iframe 中，只能通过声明的权限调用宿主 API。</div>
+    <div class="muted">一切皆插件：官方能力、自定义插件与能力市场均可搜索。插件可注册工具、订阅事件，停用后贡献的工具自动移除。</div>
+    <input id="plugin-search" placeholder="搜索插件（名称 / 说明 / 分类）" autocomplete="off" style="margin-top:8px">
+    <div class="tabs" id="plugin-tabs" style="margin-top:8px">
+      <button class="tab active" data-ptab="installed">已安装</button>
+      <button class="tab" data-ptab="market">能力市场</button>
+    </div>
     <div class="btn-row">
       <button id="plugin-import-btn" class="primary">导入 .zip</button>
       <button id="plugin-sample">安装示例插件</button>
       <input id="plugin-import" type="file" accept=".zip,application/zip" style="display:none">
     </div>
     <div id="plugin-list" style="margin-top:10px"></div>
-    <div class="muted" style="margin-top:8px">未启用的自定义插件只能试用 30 秒，试用期禁止写入工作区，存储仅保存在内存中。</div>
+    <div id="plugin-market-list" style="margin-top:10px;display:none"></div>
+    <div class="muted" style="margin-top:8px">插件运行在无同源权限的沙箱 iframe 中，通过声明的权限调用宿主 API。未启用的插件只能试用 30 秒（试用期禁止写入工作区）。</div>
   </div>
 
   <div class="panel" data-panel="usage">
@@ -5087,10 +5093,41 @@ function openOfficial(p) {
   else if (p.capability === 'sandbox') openTerm();
   else if (String(p.capability).startsWith('wasm.')) openLab(p.capability.slice(5));
 }
+function pluginMatches(p, q) {
+  if (!q) return true;
+  const hay = [p.name, p.description, p.category, ...(p.permissions || [])].join(' ').toLowerCase();
+  return hay.includes(q);
+}
+function renderPluginMarket() {
+  const box = $('plugin-market-list');
+  if (!box) return;
+  box.innerHTML = '';
+  const q = String(($('plugin-search') && $('plugin-search').value) || '').trim().toLowerCase();
+  const items = plugins.PLUGIN_MARKET.filter(p => pluginMatches(p, q));
+  if (!items.length) { box.innerHTML = '<div class="muted">没有匹配的插件</div>'; return; }
+  for (const item of items) {
+    const d = document.createElement('div'); d.className = 'plugin-item';
+    d.innerHTML = '<div class="row1"><span class="nm">' + esc(item.name) + '</span>' +
+      '<span class="perm official">' + esc(item.category || '工具') + '</span><span class="ver">v' + esc(item.version) + '</span></div>' +
+      '<div class="desc">' + esc(item.description) + '</div>' +
+      '<div class="perms">' + (item.permissions || []).map(x => '<span class="perm">' + esc(x) + '</span>').join('') + '</div>' +
+      '<div class="row2"><button class="primary">安装</button></div>';
+    d.querySelector('button').onclick = async () => {
+      try {
+        const meta = await plugins.installFromMarket(item.id);
+        renderPlugins();
+        addSystem('已安装市场插件「' + meta.name + '」，请在列表里启用。');
+      } catch (e) { addSystem('安装失败：' + ((e && e.message) || e)); }
+    };
+    box.appendChild(d);
+  }
+}
 function renderPlugins() {
   const box = $('plugin-list');
-  const list = [...plugins.listOfficial(), ...plugins.listPlugins()];
+  const q = String(($('plugin-search') && $('plugin-search').value) || '').trim().toLowerCase();
+  const list = [...plugins.listOfficial(), ...plugins.listPlugins()].filter(p => pluginMatches(p, q));
   box.innerHTML = '';
+  if (!list.length) { box.innerHTML = '<div class="muted">没有匹配的插件</div>'; return; }
   for (const p of list) {
     const d = document.createElement('div');
     d.className = 'plugin-item';
@@ -5229,6 +5266,22 @@ async function runPlugin(p, trial) {
     addSystem('插件启动失败: ' + ((e && e.message) || e));
     return;
   }
+  // v2: expose any tools this plugin registered to the agent.
+  try {
+    const contributed = plugins.listContributedTools();
+    for (const [name, def] of Object.entries(contributed)) {
+      tools[name] = {
+        ...def,
+        run: async (args, signal) => {
+          if (!pluginRuntime) return { error: '插件已停止' };
+          return await pluginRuntime.callTool(name, args || {});
+        }
+      };
+    }
+    if (Object.keys(contributed).length) {
+      addSystem('插件 ' + p.name + ' 贡献了工具：' + Object.keys(contributed).join(', '));
+    }
+  } catch (e) { console.warn('[Ha] plugin tools setup failed', e); }
   if (trial) {
     let left = seconds;
     pluginRunTimer = setInterval(() => {
@@ -5245,6 +5298,11 @@ async function runPlugin(p, trial) {
 
 function stopPlugin() {
   if (pluginRunTimer) { clearInterval(pluginRunTimer); pluginRunTimer = null; }
+  // Remove tools contributed by the running plugin (reversible effects).
+  try {
+    const contributed = plugins.listContributedTools();
+    for (const name of Object.keys(contributed)) delete tools[name];
+  } catch (e) {}
   if (pluginRuntime) { try { pluginRuntime.destroy(); } catch (e) {} pluginRuntime = null; }
   pluginRunning = null;
   const frame = $('plugin-frame');
@@ -5364,6 +5422,18 @@ rebuild();
 renderMcp();
 renderSkills();
 renderPlugins();
+// Plugin v2 UI: search + installed/market tabs
+if ($('plugin-search')) $('plugin-search').addEventListener('input', () => { renderPlugins(); renderPluginMarket(); });
+document.querySelectorAll('#plugin-tabs .tab').forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll('#plugin-tabs .tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    const market = tab.dataset.ptab === 'market';
+    if ($('plugin-list')) $('plugin-list').style.display = market ? 'none' : '';
+    if ($('plugin-market-list')) $('plugin-market-list').style.display = market ? '' : 'none';
+    if (market) renderPluginMarket();
+  };
+});
 renderUsage();
 setSandbox('CACHE');
 updateGutter();
