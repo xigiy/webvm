@@ -10,17 +10,28 @@ export const DEFAULT_SYSTEM = [
 ].join(' ');
 
 export class OpenAIProvider {
-  constructor({ baseUrl, apiKey, model, system, reasoningEffort, stream = true }) {
+  constructor({ baseUrl, apiKey, model, system, reasoningEffort, stream = true, headers = {}, temperature, topP, maxTokens, extraBody = null }) {
     this.baseUrl = normalize(baseUrl);
     this.apiKey = apiKey || '';
     this.model = model || 'gpt-4o-mini';
     this.system = system || DEFAULT_SYSTEM;
     this.reasoningEffort = reasoningEffort || '';
     this.stream = stream;
+    this.headers = headers && typeof headers === 'object' ? headers : {};
+    this.temperature = temperature;
+    this.topP = topP;
+    this.maxTokens = maxTokens;
+    this.extraBody = extraBody && typeof extraBody === 'object' ? extraBody : null;
+  }
+
+  _headers(extra = {}) {
+    const h = { ...this.headers, ...extra };
+    if (this.apiKey && !h.authorization && !h.Authorization) h.authorization = 'Bearer ' + this.apiKey;
+    return h;
   }
 
   async listModels() {
-    const r = await fetch(this.baseUrl + '/models', { headers: { authorization: 'Bearer ' + this.apiKey } });
+    const r = await fetch(this.baseUrl + '/models', { headers: this._headers() });
     if (!r.ok) throw new Error('模型接口 ' + r.status + ': ' + errorMessage(await r.text()));
     const j = await r.json();
     return (j.data || []).map(x => x.id);
@@ -55,6 +66,10 @@ export class OpenAIProvider {
     };
     if (specs.length) body.tools = specs;
     if (this.reasoningEffort) body.reasoning_effort = this.reasoningEffort;
+    if (this.temperature !== undefined && this.temperature !== null && this.temperature !== '') body.temperature = Number(this.temperature);
+    if (this.topP !== undefined && this.topP !== null && this.topP !== '') body.top_p = Number(this.topP);
+    if (this.maxTokens !== undefined && this.maxTokens !== null && this.maxTokens !== '') body.max_tokens = Number(this.maxTokens);
+    if (this.extraBody) Object.assign(body, this.extraBody);
 
     if (this.stream) {
       try {
@@ -72,7 +87,7 @@ export class OpenAIProvider {
     for (let attempt = 0; ; attempt++) {
       const r = await fetch(this.baseUrl + '/chat/completions', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + this.apiKey },
+        headers: this._headers({ 'content-type': 'application/json' }),
         body: JSON.stringify(body),
         signal
       });
@@ -89,7 +104,7 @@ export class OpenAIProvider {
   async _stream(body, names, signal, onDelta) {
     const r = await fetch(this.baseUrl + '/chat/completions', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + this.apiKey },
+      headers: this._headers({ 'content-type': 'application/json' }),
       body: JSON.stringify({ ...body, stream: true, stream_options: { include_usage: true } }),
       signal
     });

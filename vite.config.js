@@ -34,6 +34,8 @@ export default defineConfig({
 				{ src: 'harness/diag.js', dest: 'harness' },
 				{ src: 'harness/agent.js', dest: 'harness' },
 				{ src: 'harness/provider.js', dest: 'harness' },
+				{ src: 'harness/models.js', dest: 'harness' },
+				{ src: 'harness/custom-tools.js', dest: 'harness' },
 				{ src: 'harness/web.js', dest: 'harness' },
 				{ src: 'harness/mcp.js', dest: 'harness' },
 				{ src: 'harness/skills.js', dest: 'harness' },

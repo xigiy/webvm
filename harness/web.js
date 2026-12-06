@@ -21,7 +21,7 @@ async function jinaGet(path, key, signal) {
 async function search(query, signal) {
   const { provider, key } = webConfig;
   if (provider === 'tavily') {
-    if (!key) throw new Error('Tavily 需要 API Key（设置 → 联网搜索）');
+    if (!key) throw new Error('Tavily 需要 API Key（实测无 Key 会返回 401）。可改用 Jina，或在 设置 → 工具函数 添加免 Key 的 Bing 搜索示例。');
     const r = await fetch('https://api.tavily.com/search', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

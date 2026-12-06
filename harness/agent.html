@@ -78,6 +78,73 @@
   .composer-menu button { display: block; width: 100%; height: auto; text-align: left; border: 0; background: transparent; color: var(--text); padding: 8px 11px; border-radius: 7px; font-size: 13px; }
   .composer-menu button:hover { background: #1c2634; }
   .composer-menu .sep { height: 1px; background: var(--line); margin: 4px 6px; }
+  .composer .composer-box { display: flex; flex-direction: column; gap: 8px; }
+  .composer .composer-box textarea { width: 100%; }
+  .composer-bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .composer .comp-chip { height: 32px; padding: 0 10px; border-radius: 999px; font-size: 12px; white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
+  .composer .comp-chip.on { background: #173832; border-color: #2b6a5e; color: #b9f0e5; }
+  .composer .comp-chip:disabled { opacity: .4; }
+  .composer .comp-chip.model-chip { max-width: 42vw; }
+  .composer .comp-icon { padding: 0 9px; font-size: 15px; line-height: 1; }
+  .composer #btn-send { height: 32px; padding: 0 16px; border-radius: 999px; }
+  .composer.full { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: var(--bg); padding: 12px calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)); }
+  .composer.full .composer-box { flex: 1; min-height: 0; }
+  .composer.full textarea { flex: 1; height: auto; max-height: none; }
+  .sheet-backdrop { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.55); }
+  .sheet { position: fixed; z-index: 101; left: 50%; transform: translateX(-50%); bottom: 0; width: min(620px, 100%); max-height: 82dvh; background: var(--panel); border: 1px solid var(--line-2); border-bottom: 0; border-radius: 18px 18px 0 0; display: flex; flex-direction: column; overflow: hidden; }
+  .sheet-head { display: flex; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
+  .sheet-head b { flex: 1; text-align: center; font-size: 15px; }
+  .sheet-x { border: 0; background: transparent; color: var(--muted); font-size: 20px; line-height: 1; padding: 2px 8px; }
+  .sheet-body { overflow: auto; padding: 8px 12px 22px; }
+  .model-group-title { font-size: 11px; color: var(--muted); padding: 12px 8px 4px; letter-spacing: .3px; }
+  .model-row { display: flex; align-items: center; gap: 10px; padding: 10px 8px; border-radius: 10px; cursor: pointer; }
+  .model-row:hover { background: #1a2230; }
+  .model-row.on { background: #16211f; }
+  .model-ico { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px; background: #1a2230; display: grid; place-items: center; font-size: 12px; color: var(--accent); }
+  .model-row .mr-main { flex: 1; min-width: 0; }
+  .model-row .mr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .model-row .mr-sub { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .model-row .mr-more { border: 0; background: transparent; color: var(--muted); padding: 2px 8px; font-size: 16px; line-height: 1; }
+  .model-row .mr-check { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line-2); display: grid; place-items: center; font-size: 11px; color: transparent; }
+  .model-row.on .mr-check { background: #1d4a42; border-color: #2b6a5e; color: #b9f0e5; }
+  .sheet-foot { position: sticky; bottom: -22px; margin: 8px -12px -22px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, var(--panel) 30%); display: flex; gap: 8px; }
+  .sheet-foot button { flex: 1; height: 38px; border-radius: 10px; }
+  .mc-head { display: flex; align-items: center; gap: 8px; }
+  .mc-head h3 { flex: 1; margin: 0; }
+  .mc-providers { display: grid; gap: 8px; margin: 8px 0 10px; }
+  .mc-card { border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); padding: 10px; }
+  .mc-card-top { display: flex; align-items: center; gap: 8px; }
+  .mc-card-top .model-ico { flex: 0 0 28px; }
+  .mc-card-name { flex: 1; min-width: 0; }
+  .mc-card-name b { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mc-card-name span { display: block; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mc-card-actions { display: flex; gap: 4px; }
+  .mc-card-actions button { padding: 3px 8px; font-size: 11px; border-radius: 6px; }
+  .mc-card-models { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .mc-pill { font-size: 10.5px; padding: 2px 7px; border-radius: 999px; background: #1b2333; color: var(--muted); }
+  .mc-pill.on { background: #173832; color: #b9f0e5; }
+  .mc-form { border: 1px solid var(--line-2); border-radius: 10px; padding: 10px; margin: 8px 0 12px; background: #0d131c; }
+  .mc-form .mc-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .mc-form label { margin-top: 8px; }
+  .mc-form .mc-form-actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .mc-fetch { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .mc-fetch-list { max-height: 220px; overflow: auto; margin-top: 6px; }
+  .mc-check-row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; font-size: 12px; }
+  .mc-check-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mc-models { display: grid; gap: 2px; }
+  .mc-model-row { display: flex; align-items: center; gap: 8px; padding: 7px 6px; border-radius: 8px; }
+  .mc-model-row:hover { background: #161f2c; }
+  .mc-model-row .mr-main { flex: 1; min-width: 0; }
+  .mc-model-row .mr-name { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mc-model-row .mr-sub { font-size: 10.5px; color: var(--muted); }
+  .mc-model-row input[type=checkbox] { width: 15px; height: 15px; }
+  .legacy-hidden { display: none; }
+  .ct-list { display: grid; gap: 2px; margin: 8px 0; }
+  .ct-code { font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre; }
+  .schema-hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  @media (min-width: 900px) {
+    .sheet { bottom: 50%; transform: translate(-50%, 50%); border-radius: 16px; border-bottom: 1px solid var(--line-2); max-height: 72vh; }
+  }
   .detail-card { display: flex; align-items: center; gap: 8px; max-width: 880px; margin: 0 auto 8px; padding: 5px 9px; font-size: 11.5px; color: var(--muted); background: #0d131c; border: 1px solid var(--line); border-radius: 9px; }
   .detail-card[hidden] { display: none; }
   .detail-card .dc-time { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -295,6 +362,9 @@
     .msg { grid-template-columns: 24px 1fr; gap: 8px; }
     .avatar { width: 24px; height: 24px; font-size: 10px; }
     .usage-grid { grid-template-columns: 1fr; }
+    .composer .comp-chip { padding: 0 8px; font-size: 11px; }
+    .composer .comp-chip.model-chip { max-width: 32vw; }
+    .composer #btn-send { padding: 0 12px; }
   }
 </style>
 </head>
@@ -346,10 +416,16 @@
         <button id="dc-close" class="dc-close" title="关闭">×</button>
       </div>
       <div class="composer-menu" id="composer-menu"></div>
-      <div class="wrap">
-        <button id="btn-more" class="icon" title="更多功能">＋</button>
+      <div class="wrap composer-box">
         <textarea id="input" placeholder="给 agent 一个任务，例如：在工作区写 index.html，然后用文件预览打开"></textarea>
-        <button id="btn-send">发送</button>
+        <div class="composer-bar">
+          <button id="btn-more" class="comp-chip" title="更多功能">＋</button>
+          <button id="btn-model" class="comp-chip model-chip" title="选择模型"><span id="btn-model-label">模型</span></button>
+          <button id="btn-think" class="comp-chip" title="深度思考">深度思考</button>
+          <span class="grow"></span>
+          <button id="btn-expand" class="comp-chip comp-icon" title="放大 / 全屏">⤢</button>
+          <button id="btn-send">发送</button>
+        </div>
       </div>
     </div>
   </main>
@@ -436,6 +512,7 @@
     <button class="tab" data-panel="partner">伙伴</button>
     <button class="tab" data-panel="env">环境</button>
     <button class="tab" data-panel="tools">工具</button>
+    <button class="tab" data-panel="custom">工具函数</button>
     <button class="tab" data-panel="ext">扩展</button>
     <button class="tab" data-panel="plugins">插件</button>
     <button class="tab" data-panel="usage">用量</button>
@@ -443,20 +520,21 @@
   </div>
 
   <div class="panel active" data-panel="model">
-    <h3>OpenAI 兼容接口</h3>
-    <label>Base URL</label>
-    <input id="m-base" placeholder="https://api.openai.com/v1">
-    <label>API Key <span class="muted">（仅保存在浏览器本地）</span></label>
-    <input id="m-key" type="password" placeholder="sk-...">
-    <label>Model</label>
-    <div style="display:flex;gap:6px">
-      <input id="m-model" placeholder="gpt-4o-mini">
-      <button id="btn-models">拉取</button>
+    <div class="mc-head">
+      <h3>提供商</h3>
+      <button id="mc-add" class="primary">＋ 添加提供商</button>
     </div>
-    <select id="m-model-list" style="display:none;margin-top:6px"></select>
-    <label class="check"><input id="m-effort" type="checkbox"> 深度思考（reasoning_effort=medium）</label>
+    <div class="muted">每个提供商单独保存 Base URL 与 Key；模型可从提供商拉取后勾选启用。</div>
+    <div id="mc-providers" class="mc-providers"></div>
+    <div id="mc-form" class="mc-form" hidden></div>
+    <h3>模型库</h3>
+    <div class="muted">启用的模型会出现在输入框的模型卡片中；点「…」可单独调参。</div>
+    <div id="mc-models" class="mc-models"></div>
+    <h3>模式（临时）</h3>
     <label class="check"><input id="m-create" type="checkbox"> 创造模式（优先生成可安装插件 / 网页）</label>
-    <div class="muted">浏览器直连需要接口允许 CORS；否则请配置反向代理。创造模式会注入插件规范并开放 plugin.package 工具。</div>
+    <div class="legacy-hidden">
+      <input id="m-base"><input id="m-key"><input id="m-model"><input id="m-effort" type="checkbox">
+    </div>
   </div>
 
   <div class="panel" data-panel="prompt">
@@ -497,6 +575,7 @@
     </select>
     <label>API Key <span class="muted">（可选）</span></label>
     <input id="m-web-key" type="password" placeholder="tvly-... 或 jina key">
+    <div class="muted">Tavily 实测仍需 Key（无 Key 会 401）。免 Key 可在 设置 → 工具函数 添加 Bing 搜索示例。</div>
   </div>
 
   <div class="panel" data-panel="tools">
@@ -511,6 +590,17 @@
     <h3>依赖自检</h3>
     <div class="btn-row"><button id="btn-diag">运行自检</button></div>
     <div id="diag"></div>
+  </div>
+
+  <div class="panel" data-panel="custom">
+    <h3>自定义工具函数</h3>
+    <div class="muted">写一个 JS 函数，agent 可以像内置工具一样调用。代码在浏览器执行，跳过 VM；请只运行你信任的代码。</div>
+    <div id="ct-list" class="ct-list"></div>
+    <div class="btn-row">
+      <button id="ct-add" class="primary">＋ 新建工具</button>
+      <button id="ct-sample">添加 Bing 搜索示例</button>
+    </div>
+    <div id="ct-form" class="mc-form" hidden></div>
   </div>
 
   <div class="panel" data-panel="ext">
@@ -614,11 +704,27 @@
   </div>
 </aside>
 
+<div class="sheet-backdrop" id="sheet-backdrop" hidden></div>
+<section class="sheet" id="model-sheet" hidden aria-label="模型">
+  <div class="sheet-head">
+    <b>模型</b>
+    <button id="model-sheet-close" class="sheet-x" title="关闭">×</button>
+  </div>
+  <div class="sheet-body" id="model-sheet-body"></div>
+</section>
+<section class="sheet" id="model-params-sheet" hidden aria-label="模型参数">
+  <div class="sheet-head">
+    <b id="model-params-title">模型参数</b>
+    <button id="model-params-close" class="sheet-x" title="关闭">×</button>
+  </div>
+  <div class="sheet-body" id="model-params-body"></div>
+</section>
+
 <div class="ctx-menu" id="ctx-menu"></div>
 
 <script type="module">
 import { Harness, ScriptedModel, scriptedPlan, tools, workspace, sandbox } from './agent.js?v=19';
-import { OpenAIProvider, DEFAULT_SYSTEM } from './provider.js?v=19';
+import { DEFAULT_SYSTEM } from './provider.js?v=19';
 import { initDiagnostics } from './diag.js?v=19';
 import { vm, setImage, getImage } from './vm-main.js?v=19';
 import { webTools, webConfig } from './web.js?v=19';
@@ -626,6 +732,8 @@ import { connectServer } from './mcp.js?v=19';
 import * as skills from './skills.js?v=19';
 import { wasm, wasmTools } from './wasm.js?v=19';
 import * as plugins from './plugins.js?v=19';
+import * as models from './models.js?v=1';
+import * as customTools from './custom-tools.js?v=1';
 import { createEditor } from './editor.js?v=19';
 
 Object.assign(tools, webTools);
@@ -670,13 +778,10 @@ const subagentTool = {
     required: ['task']
   },
   run: async (a, signal) => {
-    const base = $('m-base').value.trim();
-    const key = $('m-key').value.trim();
-    if (!base || !key) return { error: '未配置模型接口' };
+    if (!models.hasUsableModel()) return { error: '未配置模型接口' };
     const reg = {};
     for (const k of ['fs.read', 'fs.write', 'fs.list', 'fs.mkdir']) if (tools[k]) reg[k] = tools[k];
-    const model = new OpenAIProvider({
-      baseUrl: base, apiKey: key, model: $('m-model').value.trim() || 'gpt-4o-mini',
+    const model = models.createProvider({
       system: (a.role ? String(a.role) + '\n\n' : '') + '你是一个专注的子代理。完成分配给你的子任务，最后用简短结论汇报。',
       stream: false
     });
@@ -692,13 +797,24 @@ function applyCapabilityGates() {
     if (cap && !plugins.isCapabilityEnabled(cap)) delete tools[name];
     else tools[name] = def;
   }
+  for (const k of Object.keys(tools)) if (k.startsWith('custom.')) delete tools[k];
+  Object.assign(tools, customTools.registry());
   if (settings.creation) tools['plugin.package'] = pluginPackageTool;
   else delete tools['plugin.package'];
   if (plugins.isCapabilityEnabled('orchestrate')) tools['subagent.run'] = subagentTool;
   else delete tools['subagent.run'];
-  const bp = $('btn-partner'); if (bp) bp.disabled = !plugins.isCapabilityEnabled('mode.partner');
-  const bg = $('btn-group-chat'); if (bg) bg.disabled = !plugins.isCapabilityEnabled('orchestrate');
+  const setEntry = (id, on) => { const el = $(id); if (el) el.style.display = on ? '' : 'none'; };
+  setEntry('btn-partner', plugins.isCapabilityEnabled('mode.partner'));
+  setEntry('btn-group-chat', plugins.isCapabilityEnabled('orchestrate'));
+  setEntry('btn-editor', plugins.isCapabilityEnabled('editor'));
+  setEntry('btn-term', plugins.isCapabilityEnabled('sandbox'));
+  setEntry('btn-lab', ['wasm.sqlite', 'wasm.lua', 'wasm.python'].some(c => plugins.isCapabilityEnabled(c)));
+  for (const b of document.querySelectorAll('#bottom-nav button')) {
+    if (b.dataset.nav === 'editor') b.style.display = plugins.isCapabilityEnabled('editor') ? '' : 'none';
+    if (b.dataset.nav === 'term') b.style.display = plugins.isCapabilityEnabled('sandbox') ? '' : 'none';
+  }
   try { renderToolList(); } catch (e) { /* UI not ready yet */ }
+  const cm = document.getElementById('composer-menu'); if (cm) cm.innerHTML = '';
   if (input) input.placeholder = settings.creation
     ? '描述要创建的插件或网页，例如：做一个番茄钟插件，支持开始/暂停'
     : '给 agent 一个任务，例如：在工作区写 index.html，然后用文件预览打开';
@@ -764,6 +880,474 @@ for (const id of ['m-effort', 'm-approval', 'm-sound', 'm-cross', 'm-create', 'm
 }
 restoreSettings();
 applyCapabilityGates();
+
+/* ---------- model registry UI ---------- */
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const iconLetter = (s) => (String(s || '?').trim()[0] || '?').toUpperCase();
+let mcEditing = '';
+let mcFetched = [];
+let mcFetchProvider = '';
+
+function syncLegacyModel() {
+  const s = models.legacySnapshot();
+  if ($('m-base')) $('m-base').value = s.base;
+  if ($('m-key')) $('m-key').value = s.key;
+  if ($('m-model')) $('m-model').value = s.model;
+  if ($('m-effort')) $('m-effort').checked = s.reasoning;
+  updateModelCapsule();
+}
+
+function updateModelCapsule() {
+  const label = $('btn-model-label');
+  const btn = $('btn-model');
+  if (!label || !btn) return;
+  if (models.autoMode()) {
+    const n = models.autoKeys().length;
+    label.textContent = 'Auto · ' + n;
+    btn.classList.add('on');
+  } else {
+    const m = models.currentModel();
+    label.textContent = m ? (m.label || m.id) : '选择模型';
+    btn.classList.toggle('on', !!m);
+  }
+  const t = $('btn-think');
+  if (t) {
+    const m = models.currentModel();
+    const sup = models.supportsThinking(m);
+    t.classList.toggle('on', models.thinking());
+    t.disabled = !sup;
+    t.title = sup ? '深度思考：' + (models.thinking() ? '已开启' : '已关闭') : '当前模型不支持深度思考';
+  }
+}
+
+function renderModelConfig() {
+  const box = $('mc-providers');
+  if (!box) return;
+  const ps = models.providers();
+  box.innerHTML = '';
+  if (!ps.length) {
+    box.innerHTML = '<div class="muted">还没有提供商。点击右上角「添加提供商」开始。</div>';
+  }
+  for (const p of ps) {
+    const ms = models.modelsOf(p.id);
+    const card = document.createElement('div');
+    card.className = 'mc-card';
+    card.innerHTML =
+      '<div class="mc-card-top">' +
+        '<div class="model-ico">' + esc(iconLetter(p.name)) + '</div>' +
+        '<div class="mc-card-name"><b>' + esc(p.name) + '</b><span>' + esc(p.baseUrl || '未填写 Base URL') + ' · ' + ms.length + ' 个模型</span></div>' +
+        '<div class="mc-card-actions"><button data-act="edit">编辑</button><button data-act="del">删除</button></div>' +
+      '</div>' +
+      '<div class="mc-card-models">' + (ms.map(m => '<span class="mc-pill ' + (m.enabled ? 'on' : '') + '">' + esc(m.label || m.id) + '</span>').join('') || '<span class="muted">尚未添加模型</span>') + '</div>';
+    card.querySelector('[data-act=edit]').onclick = () => renderProviderForm(p);
+    card.querySelector('[data-act=del]').onclick = () => {
+      if (!confirm('删除提供商「' + p.name + '」及其模型？')) return;
+      models.removeProvider(p.id);
+      if (mcEditing === p.id) { mcEditing = ''; $('mc-form').hidden = true; }
+      renderModelConfig();
+    };
+    box.appendChild(card);
+  }
+
+  const list = $('mc-models');
+  if (!list) return;
+  const all = models.models();
+  if (!all.length) { list.innerHTML = '<div class="muted">暂无模型。先添加提供商并拉取模型。</div>'; return; }
+  list.innerHTML = '';
+  for (const m of all) {
+    const row = document.createElement('div');
+    row.className = 'mc-model-row';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = !!m.enabled;
+    cb.onchange = () => { models.updateModel(models.keyOf(m), { enabled: cb.checked }); renderModelConfig(); };
+    const main = document.createElement('div');
+    main.className = 'mr-main';
+    main.innerHTML = '<div class="mr-name">' + esc(m.label || m.id) + '</div><div class="mr-sub">' + esc(providerName(m.providerId)) + ' · ' + esc(m.id) + '</div>';
+    const more = document.createElement('button');
+    more.className = 'mr-more';
+    more.textContent = '…';
+    more.title = '单独调参';
+    more.onclick = () => openModelParams(models.keyOf(m));
+    row.append(cb, main, more);
+    list.appendChild(row);
+  }
+}
+
+function providerName(id) {
+  const p = models.providerById(id);
+  return p ? p.name : id;
+}
+
+function renderProviderForm(provider) {
+  const form = $('mc-form');
+  if (!form) return;
+  mcEditing = provider ? provider.id : '';
+  mcFetchProvider = provider ? provider.id : '';
+  mcFetched = [];
+  const p = provider || { name: '', type: 'openai', baseUrl: '', apiKey: '', headers: {} };
+  form.hidden = false;
+  form.innerHTML =
+    '<div class="mc-form-row"><div><label>名称</label><input id="mcf-name" placeholder="例如 DeepSeek"></div>' +
+    '<div><label>类型</label><select id="mcf-type"><option value="openai">OpenAI 兼容</option><option value="custom">自定义</option></select></div></div>' +
+    '<label>Base URL</label><input id="mcf-base" placeholder="https://api.deepseek.com/v1">' +
+    '<label>API Key <span class="muted">（仅保存在本地）</span></label><input id="mcf-key" type="password" placeholder="sk-...">' +
+    '<label>额外 Headers（JSON，可选）</label><input id="mcf-headers" placeholder=\'{"HTTP-Referer":"..."}\'>' +
+    '<div class="mc-form-actions"><button id="mcf-test">测试连接</button><button id="mcf-save" class="primary">保存</button><button id="mcf-cancel">取消</button></div>' +
+    '<div class="schema-hint" id="mcf-status"></div>' +
+    (provider ? '<div class="mc-fetch" id="mcf-fetch"></div>' : '');
+  $('mcf-name').value = p.name || '';
+  $('mcf-type').value = p.type || 'openai';
+  $('mcf-base').value = p.baseUrl || '';
+  $('mcf-key').value = p.apiKey || '';
+  $('mcf-headers').value = p.headers && Object.keys(p.headers).length ? JSON.stringify(p.headers) : '';
+  $('mcf-cancel').onclick = () => { form.hidden = true; mcEditing = ''; };
+  $('mcf-test').onclick = async () => {
+    let tmp;
+    try { tmp = readProviderForm(); }
+    catch (e) { $('mcf-status').textContent = e.message; return; }
+    if (!tmp.baseUrl) { $('mcf-status').textContent = '请先填写 Base URL'; return; }
+    $('mcf-status').textContent = '测试中…';
+    try {
+      const r = await models.testProvider(tmp);
+      $('mcf-status').textContent = '连接成功，可拉取到 ' + r.count + ' 个模型。';
+    } catch (e) { $('mcf-status').textContent = '连接失败：' + ((e && e.message) || e); }
+  };
+  $('mcf-save').onclick = () => {
+    let data;
+    try { data = readProviderForm(); }
+    catch (e) { $('mcf-status').textContent = e.message; return; }
+    if (!data.name) { $('mcf-status').textContent = '请填写名称'; return; }
+    if (!data.baseUrl) { $('mcf-status').textContent = '请填写 Base URL'; return; }
+    if (mcEditing) models.updateProvider(mcEditing, data);
+    else { const created = models.addProvider(data); mcEditing = created.id; }
+    renderModelConfig();
+    renderProviderForm(models.providerById(mcEditing));
+  };
+  if (provider) renderFetchSection(provider);
+}
+
+function readProviderForm() {
+  let headers = {};
+  const raw = $('mcf-headers') ? $('mcf-headers').value.trim() : '';
+  if (raw) {
+    try { headers = JSON.parse(raw); }
+    catch (e) { throw new Error('额外 Headers 不是合法 JSON'); }
+  }
+  return {
+    name: $('mcf-name').value.trim(),
+    type: $('mcf-type').value,
+    baseUrl: $('mcf-base').value.trim(),
+    apiKey: $('mcf-key').value.trim(),
+    headers
+  };
+}
+
+function renderFetchSection(provider) {
+  const box = $('mcf-fetch');
+  if (!box) return;
+  box.innerHTML =
+    '<div class="btn-row" style="margin-top:0"><button id="mcf-fetch-btn">拉取模型</button>' +
+    '<input id="mcf-manual" placeholder="手动输入模型 ID" style="flex:1">' +
+    '<button id="mcf-manual-add">添加</button></div>' +
+    '<div class="mc-fetch-list" id="mcf-list"></div>' +
+    '<div class="mc-form-actions"><button id="mcf-add-selected" class="primary">添加所选模型</button></div>';
+  $('mcf-fetch-btn').onclick = async () => {
+    $('mcf-list').innerHTML = '<div class="muted">拉取中…</div>';
+    try {
+      mcFetched = await models.fetchModels(provider);
+      renderFetched();
+    } catch (e) {
+      $('mcf-list').innerHTML = '<div class="muted">拉取失败：' + esc((e && e.message) || e) + '，可在上方手动输入模型 ID。</div>';
+    }
+  };
+  $('mcf-manual-add').onclick = () => {
+    const id = $('mcf-manual').value.trim();
+    if (!id) return;
+    models.addModel(provider.id, id, { label: id });
+    $('mcf-manual').value = '';
+    renderModelConfig();
+  };
+  $('mcf-add-selected').onclick = () => {
+    const checks = [...$('mcf-list').querySelectorAll('input[type=checkbox]:checked')];
+    if (!checks.length) return;
+    for (const c of checks) models.addModel(provider.id, c.value, { label: c.value });
+    renderModelConfig();
+    $('mcf-list').innerHTML = '<div class="muted">已添加所选模型。</div>';
+  };
+}
+
+function renderFetched() {
+  const box = $('mcf-list');
+  if (!box) return;
+  if (!mcFetched.length) { box.innerHTML = '<div class="muted">没有拉到模型，可手动输入模型 ID。</div>'; return; }
+  box.innerHTML = mcFetched.map(id => '<label class="mc-check-row"><input type="checkbox" value="' + esc(id) + '"><span>' + esc(id) + '</span></label>').join('');
+}
+
+function openModelSheet() {
+  const sheet = $('model-sheet');
+  const back = $('sheet-backdrop');
+  if (!sheet || !back) return;
+  renderModelSheet();
+  sheet.hidden = false;
+  back.hidden = false;
+}
+
+function closeSheets() {
+  for (const id of ['model-sheet', 'model-params-sheet']) { const el = $(id); if (el) el.hidden = true; }
+  const back = $('sheet-backdrop');
+  if (back) back.hidden = true;
+}
+
+function closeParams() {
+  const s = $('model-params-sheet');
+  if (s) s.hidden = true;
+  if ($('model-sheet') && $('model-sheet').hidden && $('sheet-backdrop')) $('sheet-backdrop').hidden = true;
+}
+
+function renderModelSheet() {
+  const body = $('model-sheet-body');
+  if (!body) return;
+  const auto = models.autoMode();
+  const selected = models.selectedKey();
+  const autoSet = new Set(models.autoKeys());
+  let html = '';
+  html += '<div class="model-row ' + (auto ? 'on' : '') + '" data-auto="1">' +
+    '<div class="model-ico">A</div>' +
+    '<div class="mr-main"><div class="mr-name">Auto 竞速</div><div class="mr-sub">多个模型同时调用，先回复者胜出</div></div>' +
+    (auto ? '<div class="mr-check">✓</div>' : '') + '</div>';
+  const ps = models.providers();
+  for (const p of ps) {
+    const ms = models.modelsOf(p.id).filter(m => m.enabled);
+    if (!ms.length) continue;
+    html += '<div class="model-group-title">' + esc(p.name) + '</div>';
+    for (const m of ms) {
+      const key = models.keyOf(m);
+      const on = auto ? autoSet.has(key) : key === selected;
+      html += '<div class="model-row ' + (on ? 'on' : '') + '" data-key="' + esc(key) + '">' +
+        '<div class="model-ico">' + esc(iconLetter(m.label || m.id)) + '</div>' +
+        '<div class="mr-main"><div class="mr-name">' + esc(m.label || m.id) + '</div><div class="mr-sub">' + esc(m.id) + '</div></div>' +
+        '<button class="mr-more" data-more="' + esc(key) + '" title="模型参数">…</button>' +
+        (auto ? '<div class="mr-check">' + (on ? '✓' : '') + '</div>' : '') + '</div>';
+    }
+  }
+  if (!ps.length) {
+    html += '<div class="muted" style="padding:18px 8px">还没有配置模型。</div>';
+  }
+  if (auto) {
+    html += '<div class="sheet-foot"><button id="auto-done" class="primary">已选 ' + autoSet.size + ' 个 · 完成</button></div>';
+  } else {
+    html += '<div class="sheet-foot"><button id="model-manage">管理提供商与模型</button></div>';
+  }
+  body.innerHTML = html;
+
+  const autoRow = body.querySelector('[data-auto]');
+  if (autoRow) autoRow.onclick = () => { models.setAutoMode(!models.autoMode()); renderModelSheet(); updateModelCapsule(); };
+  for (const row of body.querySelectorAll('[data-key]')) {
+    row.onclick = (e) => {
+      if (e.target.closest('[data-more]')) return;
+      const key = row.getAttribute('data-key');
+      if (models.autoMode()) { models.toggleAutoKey(key); renderModelSheet(); updateModelCapsule(); }
+      else { models.selectModel(key); updateModelCapsule(); closeSheets(); }
+    };
+  }
+  for (const more of body.querySelectorAll('[data-more]')) {
+    more.onclick = (e) => { e.stopPropagation(); openModelParams(more.getAttribute('data-more')); };
+  }
+  const done = $('auto-done');
+  if (done) done.onclick = () => { closeSheets(); updateModelCapsule(); };
+  const manage = $('model-manage');
+  if (manage) manage.onclick = () => { closeSheets(); openSettingsTab('model'); };
+}
+
+function openModelParams(key) {
+  const m = models.modelByKey(key);
+  if (!m) return;
+  const sheet = $('model-params-sheet');
+  const back = $('sheet-backdrop');
+  if (!sheet) return;
+  $('model-params-title').textContent = m.label || m.id;
+  const p = m.params || {};
+  $('model-params-body').innerHTML =
+    '<label>显示名</label><input id="mp-label" value="' + esc(m.label || m.id) + '">' +
+    '<label>上下文长度（可选）</label><input id="mp-ctx" value="' + esc(m.context || '') + '" placeholder="例如 128000">' +
+    '<label>最大输出（可选）</label><input id="mp-max" value="' + esc(m.maxOutput || '') + '" placeholder="例如 8192">' +
+    '<label class="check"><input id="mp-reason" type="checkbox" ' + (m.supportsReasoning ? 'checked' : '') + '> 支持深度思考</label>' +
+    '<label class="check"><input id="mp-enabled" type="checkbox" ' + (m.enabled ? 'checked' : '') + '> 启用该模型</label>' +
+    '<div class="mc-form-row"><div><label>temperature</label><input id="mp-temp" value="' + esc(p.temperature) + '" placeholder="留空使用默认"></div>' +
+    '<div><label>top_p</label><input id="mp-topp" value="' + esc(p.topP) + '" placeholder="留空使用默认"></div></div>' +
+    '<div class="mc-form-row"><div><label>max_tokens</label><input id="mp-tokens" value="' + esc(p.maxTokens) + '" placeholder="留空使用默认"></div>' +
+    '<div><label>reasoning_effort</label><select id="mp-effort">' +
+      ['', 'low', 'medium', 'high'].map(v => '<option value="' + v + '" ' + ((p.reasoningEffort || '') === v ? 'selected' : '') + '>' + (v || '默认') + '</option>').join('') +
+    '</select></div></div>' +
+    '<label>额外参数（JSON）</label><textarea id="mp-extra" rows="3" placeholder=\'{"top_k":40}\'>' + esc(p.extra || '') + '</textarea>' +
+    '<div class="mc-form-actions"><button id="mp-save" class="primary">保存</button><button id="mp-del">删除模型</button></div>' +
+    '<div class="schema-hint" id="mp-status"></div>';
+  sheet.hidden = false;
+  back.hidden = false;
+
+  $('mp-save').onclick = () => {
+    try {
+      const extra = $('mp-extra').value.trim();
+      if (extra) JSON.parse(extra);
+      models.updateModel(key, {
+        label: $('mp-label').value.trim() || m.id,
+        context: $('mp-ctx').value.trim(),
+        maxOutput: $('mp-max').value.trim(),
+        supportsReasoning: $('mp-reason').checked,
+        enabled: $('mp-enabled').checked,
+        params: {
+          temperature: $('mp-temp').value.trim(),
+          topP: $('mp-topp').value.trim(),
+          maxTokens: $('mp-tokens').value.trim(),
+          reasoningEffort: $('mp-effort').value,
+          extra
+        }
+      });
+      $('model-params-sheet').hidden = true;
+      closeParams();
+      renderModelConfig();
+      renderModelSheet();
+      updateModelCapsule();
+    } catch (e) { $('mp-status').textContent = '保存失败：' + ((e && e.message) || e); }
+  };
+  $('mp-del').onclick = () => {
+    if (!confirm('删除模型「' + (m.label || m.id) + '」？')) return;
+    models.removeModel(key);
+    closeParams();
+    renderModelConfig();
+    renderModelSheet();
+    updateModelCapsule();
+  };
+}
+
+function initModelUI() {
+  models.load();
+  syncLegacyModel();
+  renderModelConfig();
+  if ($('mc-add')) $('mc-add').onclick = () => renderProviderForm(null);
+  if ($('model-sheet-close')) $('model-sheet-close').onclick = closeSheets;
+  if ($('model-params-close')) $('model-params-close').onclick = closeParams;
+  if ($('sheet-backdrop')) $('sheet-backdrop').onclick = closeSheets;
+  if ($('btn-model')) $('btn-model').onclick = (e) => { e.stopPropagation(); openModelSheet(); };
+  if ($('btn-think')) $('btn-think').onclick = () => {
+    const m = models.currentModel();
+    if (!models.supportsThinking(m)) { addSystem('当前模型未标记为支持深度思考，可在模型参数中开启。'); return; }
+    models.setThinking(!models.thinking());
+    updateModelCapsule();
+  };
+  if ($('btn-expand')) $('btn-expand').onclick = () => {
+    const c = document.querySelector('.composer');
+    const on = c.classList.toggle('full');
+    $('btn-expand').textContent = on ? '⤡' : '⤢';
+    $('btn-expand').title = on ? '退出全屏' : '放大 / 全屏';
+    if (on) input.focus();
+  };
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    closeSheets();
+    const c = document.querySelector('.composer');
+    if (c && c.classList.contains('full')) { c.classList.remove('full'); $('btn-expand').textContent = '⤢'; }
+  });
+  models.onChange(() => { syncLegacyModel(); renderModelConfig(); if (!$('model-sheet').hidden) renderModelSheet(); });
+}
+
+initModelUI();
+
+/* ---------- custom tool functions ---------- */
+let ctEditing = '';
+
+function renderCustomTools() {
+  const box = $('ct-list');
+  if (!box) return;
+  const list = customTools.listTools();
+  if (!list.length) {
+    box.innerHTML = '<div class="muted">还没有自定义工具。可以新建，或先添加 Bing 搜索示例。</div>';
+    return;
+  }
+  box.innerHTML = '';
+  for (const t of list) {
+    const row = document.createElement('div');
+    row.className = 'mc-model-row';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = t.enabled !== false;
+    cb.onchange = () => { customTools.setToolEnabled(t.id, cb.checked); applyCapabilityGates(); renderCustomTools(); };
+    const main = document.createElement('div');
+    main.className = 'mr-main';
+    main.innerHTML = '<div class="mr-name">' + esc(t.name) + '</div><div class="mr-sub">' + esc(t.description || '自定义工具') + '</div>';
+    const edit = document.createElement('button');
+    edit.textContent = '编辑';
+    edit.onclick = () => renderCustomToolForm(t);
+    const del = document.createElement('button');
+    del.textContent = '删';
+    del.onclick = () => {
+      if (!confirm('删除工具「' + t.name + '」？')) return;
+      customTools.removeTool(t.id);
+      applyCapabilityGates();
+      renderCustomTools();
+      if (ctEditing === t.id) { ctEditing = ''; $('ct-form').hidden = true; }
+    };
+    row.append(cb, main, edit, del);
+    box.appendChild(row);
+  }
+}
+
+function renderCustomToolForm(tool) {
+  const form = $('ct-form');
+  if (!form) return;
+  const t = tool || { name: '', description: '', schema: customTools.DEFAULT_SCHEMA, code: '', enabled: true };
+  ctEditing = t.id || '';
+  form.hidden = false;
+  form.innerHTML =
+    '<label>工具名（英文）</label><input id="ctf-name" placeholder="bing_search">' +
+    '<label>描述</label><input id="ctf-desc" placeholder="告诉模型这个工具做什么">' +
+    '<label>参数 JSON Schema</label><textarea id="ctf-schema" rows="6" class="ct-code"></textarea>' +
+    '<label>函数代码</label><textarea id="ctf-code" rows="12" class="ct-code" spellcheck="false"></textarea>' +
+    '<label class="check"><input id="ctf-enabled" type="checkbox"> 启用</label>' +
+    '<div class="mc-form-actions"><button id="ctf-save" class="primary">保存</button><button id="ctf-cancel">取消</button></div>' +
+    '<div class="schema-hint" id="ctf-status"></div>';
+  $('ctf-name').value = t.name || '';
+  $('ctf-desc').value = t.description || '';
+  $('ctf-schema').value = t.schema || customTools.DEFAULT_SCHEMA;
+  $('ctf-code').value = t.code || '';
+  $('ctf-enabled').checked = t.enabled !== false;
+  $('ctf-cancel').onclick = () => { form.hidden = true; ctEditing = ''; };
+  $('ctf-save').onclick = () => {
+    const name = $('ctf-name').value.trim();
+    if (!name) { $('ctf-status').textContent = '请填写工具名'; return; }
+    try { JSON.parse($('ctf-schema').value || '{}'); }
+    catch (e) { $('ctf-status').textContent = '参数 Schema 不是合法 JSON'; return; }
+    try { customTools.compile({ code: $('ctf-code').value }); }
+    catch (e) { $('ctf-status').textContent = e.message; return; }
+    const saved = customTools.upsertTool({
+      id: ctEditing || undefined,
+      name,
+      description: $('ctf-desc').value.trim(),
+      schema: $('ctf-schema').value.trim(),
+      code: $('ctf-code').value,
+      enabled: $('ctf-enabled').checked
+    });
+    ctEditing = saved.id;
+    applyCapabilityGates();
+    renderCustomTools();
+    renderCustomToolForm(saved);
+    $('ctf-status').textContent = '已保存。Agent 现在可以调用 custom.' + name.replace(/^custom\./, '') + '。';
+  };
+}
+
+function initCustomTools() {
+  renderCustomTools();
+  if ($('ct-add')) $('ct-add').onclick = () => renderCustomToolForm(null);
+  if ($('ct-sample')) $('ct-sample').onclick = () => {
+    const saved = customTools.upsertTool(customTools.SAMPLE_TOOL);
+    applyCapabilityGates();
+    renderCustomTools();
+    renderCustomToolForm(saved);
+  };
+}
+
+initCustomTools();
 
 /* ---------- prompt project files ---------- */
 const DOC_TEMPLATES = {
@@ -967,9 +1551,7 @@ function endGroupRun(s, rid) {
   if (s.id === currentId) { const p = s.entries.find(x => x.t === 'progress' && x.runId === rid); if (p) { p.running = false; rebuild(); } }
 }
 async function startGroupChat() {
-  const base = $('m-base').value.trim();
-  const key = $('m-key').value.trim();
-  if (!base || !key) { addSystem('先在设置里填写 Base URL 和 API Key。'); openSettingsTab('model'); return; }
+  if (!models.hasUsableModel()) { addSystem('先在 设置 → 模型 中添加提供商和可用模型。'); openSettingsTab('model'); return; }
   const topic = $('group-topic').value.trim();
   if (!topic) { addSystem('请先填写群聊话题。'); return; }
   groupConfig.topic = topic;
@@ -1000,7 +1582,7 @@ async function startGroupChat() {
         const sys = '你正在一个多角色群聊中扮演「' + person.name + '」。' +
           (person.persona ? '\n你的角色设定：' + person.persona : '') +
           '\n请针对话题与前面其他人的发言，用简洁自然的一段话表达你的观点，避免重复。';
-        const prov = new OpenAIProvider({ baseUrl: base, apiKey: key, model: $('m-model').value.trim() || 'gpt-4o-mini', system: sys, stream: false });
+        const prov = models.createProvider({ system: sys, stream: false });
         const step = { n: acc.steps + 1, think: '', tools: [] };
         prog.steps.push(step);
         updateDetail(acc.steps, acc.tokens);
@@ -1363,6 +1945,32 @@ document.addEventListener('click', (e) => { if (!e.target.closest('#ctx-menu, .m
 document.addEventListener('scroll', () => closeCtxMenu(), true);
 window.addEventListener('resize', closeCtxMenu);
 
+function openActionMenu(x, y, items) {
+  ctxEntry = null;
+  ctxMenu.innerHTML = '';
+  for (const item of items) {
+    if (!item) continue;
+    if (item.sep) {
+      const sep = document.createElement('div');
+      sep.className = 'sep';
+      ctxMenu.appendChild(sep);
+      continue;
+    }
+    const b = document.createElement('button');
+    b.textContent = item.label;
+    b.disabled = !!item.disabled;
+    b.onclick = async () => {
+      closeCtxMenu();
+      try { await item.run(); } catch (e) { addSystem(String((e && e.message) || e)); }
+    };
+    ctxMenu.appendChild(b);
+  }
+  ctxMenu.classList.add('open');
+  const w = ctxMenu.offsetWidth || 180, h = ctxMenu.offsetHeight || 120;
+  ctxMenu.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + 'px';
+  ctxMenu.style.top = Math.max(8, Math.min(y, window.innerHeight - h - 8)) + 'px';
+}
+
 function entryText(entry) {
   if (!entry) return '';
   if (entry.text) return entry.text;
@@ -1597,13 +2205,7 @@ async function buildSystemPrompt() {
   return parts.join('\n\n');
 }
 async function currentProvider() {
-  return new OpenAIProvider({
-    baseUrl: $('m-base').value.trim(),
-    apiKey: $('m-key').value.trim(),
-    model: $('m-model').value.trim() || 'gpt-4o-mini',
-    system: await buildSystemPrompt(),
-    reasoningEffort: $('m-effort').checked ? 'medium' : ''
-  });
+  return models.createModelForSend({ system: await buildSystemPrompt() });
 }
 function defaultApprove() {
   if (!$('m-approval').checked) return null;
@@ -1614,11 +2216,8 @@ function defaultApprove() {
 // After each run, ask a non-streaming, tool-less model call for a conversation
 // title (first turn only) and three follow-up suggestions. Failures stay silent.
 async function fetchTitleAndSuggestions(s, task, assistantEntry) {
-  const base = $('m-base').value.trim();
-  const key = $('m-key').value.trim();
-  if (!base || !key || !assistantEntry) return;
+  if (!assistantEntry || !models.hasUsableModel()) return;
   const isFirst = s.kind !== 'partner' && s.entries.filter(e => e.t === 'user').length <= 1;
-  const model = $('m-model').value.trim() || 'gpt-4o-mini';
   const sys = '你是一个对话标题与追问建议生成器。只输出一个 JSON 对象，不要输出 markdown 代码块或多余文字。';
   const prompt =
     '用户请求：' + task + '\n\n助手回答：' + String(assistantEntry.text || '').slice(0, 1600) +
@@ -1628,7 +2227,7 @@ async function fetchTitleAndSuggestions(s, task, assistantEntry) {
     '输出 JSON：' + (isFirst
       ? '{"title":"...","suggestions":["...","...","..."]}'
       : '{"suggestions":["...","...","..."]}');
-  const prov = new OpenAIProvider({ baseUrl: base, apiKey: key, model, system: sys, stream: false });
+  const prov = models.createProvider({ system: sys, stream: false });
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 15000);
   try {
@@ -1687,8 +2286,9 @@ async function startRun(task, opts = {}) {
   let live = null;
   let finalStats = null;
   try {
+    const model = opts.model || await currentProvider();
     const h = new Harness({
-      model: opts.model || await currentProvider(),
+      model,
       history: s.messages || [],
       signal: ctrl.signal,
       scope: s.id,
@@ -1763,6 +2363,9 @@ async function startRun(task, opts = {}) {
     });
     const r = await h.run(task);
     finalStats = r.stats;
+    if (finalStats && model && Array.isArray(model.attempts) && model.attempts.length) {
+      finalStats.attempts = model.attempts;
+    }
     s.messages = r.messages || s.messages;
     addUsage(r.stats, s.id);
     let finalEntry = null;
@@ -1865,11 +2468,11 @@ function buildComposerMenu() {
   };
   add('上传文件', () => $('ws-upload').click());
   add('文件管理', () => openFiles());
-  add('代码编辑器', () => openEditor());
-  add('轻量运行器', () => openLab());
+  if (plugins.isCapabilityEnabled('editor')) add('代码编辑器', () => openEditor());
+  if (['wasm.sqlite', 'wasm.lua', 'wasm.python'].some(c => plugins.isCapabilityEnabled(c))) add('轻量运行器', () => openLab());
   add('插件面板', () => openSettingsTab('plugins'));
-  add('更换模型', () => openSettingsTab('model'));
-  add('调用详情', () => { const c = $('detail-card'); if (c.hidden) { showDetail(); if (c.hidden) addSystem('请先在 设置 → 外观 开启详情卡片，并确认「调用详情」系统插件已启用。'); } else c.hidden = true; });
+  add('更换模型', () => openModelSheet());
+  if (plugins.isCapabilityEnabled('ui.details')) add('调用详情', () => { const c = $('detail-card'); if (c.hidden) { showDetail(); if (c.hidden) addSystem('请先在 设置 → 外观 开启详情卡片，并确认「调用详情」系统插件已启用。'); } else c.hidden = true; });
   const sep = document.createElement('div'); sep.className = 'sep'; composerMenu.appendChild(sep);
   add('设置', () => openSettings());
 }
@@ -1901,9 +2504,9 @@ async function sendTask() {
       }
     }
   }
-  if (!$('m-base').value.trim() || !$('m-key').value.trim()) {
-    addSystem('先在设置里填写 Base URL 和 API Key，或点“演示”。');
-    openSettings();
+  if (!models.hasUsableModel()) {
+    addSystem('先在 设置 → 模型 中添加提供商和可用模型。');
+    openSettingsTab('model');
     return;
   }
   input.value = '';
@@ -2184,20 +2787,39 @@ async function renderFiles() {
       const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = f.name + (f.kind === 'dir' ? '/' : ''); nm.title = f.path;
       if (f.kind === 'dir') {
         nm.onclick = () => { browseDir = f.path; renderPath(); renderFiles(); hidePreview($('file-preview')); };
-        const zip = document.createElement('button'); zip.textContent = '打包'; zip.title = '将该文件夹压缩下载'; zip.onclick = () => downloadFolder(f.path);
-        const rn = document.createElement('button'); rn.textContent = '改名'; rn.onclick = () => renameFile(f.path);
-        const rm = document.createElement('button'); rm.textContent = '删'; rm.onclick = () => removeFile(f.path, true);
-        d.append(nm, zip, rn, rm);
+        const more = document.createElement('button');
+        more.className = 'file-more'; more.textContent = '…'; more.title = '更多操作';
+        more.onclick = (e) => {
+          e.stopPropagation();
+          const r = more.getBoundingClientRect();
+          openActionMenu(r.left, r.bottom + 4, [
+            { label: '打包下载', run: () => downloadFolder(f.path) },
+            { label: '重命名', run: () => renameFile(f.path) },
+            { sep: true },
+            { label: '删除文件夹', run: () => removeFile(f.path, true) }
+          ]);
+        };
+        d.append(nm, more);
       } else {
         const ext = document.createElement('span'); ext.className = 'ext'; ext.textContent = (f.name.split('.').pop() || '').slice(0, 4);
         const sz = document.createElement('span'); sz.className = 'muted'; sz.textContent = humanSize(f.size);
-        const ed = document.createElement('button'); ed.textContent = '编辑'; ed.onclick = () => { openEditor(); openInEditor(f.path); };
-        const pv = document.createElement('button'); pv.textContent = '预览'; pv.onclick = () => previewFile(f.path);
-        const df = document.createElement('button'); df.textContent = 'Diff'; df.title = '与上一版本对比'; df.onclick = () => diffFile(f.path);
-        const rn = document.createElement('button'); rn.textContent = '改名'; rn.onclick = () => renameFile(f.path);
-        const dl = document.createElement('button'); dl.textContent = '下载'; dl.onclick = () => downloadFile(f.path);
-        const rm = document.createElement('button'); rm.textContent = '删'; rm.onclick = () => removeFile(f.path);
-        d.append(nm, ext, sz, ed, pv, df, rn, dl, rm);
+        const more = document.createElement('button');
+        more.className = 'file-more'; more.textContent = '…'; more.title = '更多操作';
+        more.onclick = (e) => {
+          e.stopPropagation();
+          const r = more.getBoundingClientRect();
+          openActionMenu(r.left, r.bottom + 4, [
+            { label: '编辑', run: () => { openEditor(); openInEditor(f.path); } },
+            { label: '预览', run: () => previewFile(f.path) },
+            { label: '与上一版本对比', run: () => diffFile(f.path) },
+            { sep: true },
+            { label: '重命名', run: () => renameFile(f.path) },
+            { label: '下载', run: () => downloadFile(f.path) },
+            { sep: true },
+            { label: '删除文件', run: () => removeFile(f.path) }
+          ]);
+        };
+        d.append(nm, ext, sz, more);
       }
       box.appendChild(d);
     }
@@ -2899,22 +3521,6 @@ const pickImage = (key) => {
 };
 $('img-debian').onclick = () => pickImage('debian');
 $('img-alpine').onclick = () => pickImage('alpine');
-
-$('btn-models').onclick = async () => {
-  const baseUrl = $('m-base').value.trim();
-  const apiKey = $('m-key').value.trim();
-  if (!baseUrl || !apiKey) { addSystem('先填 Base URL 和 API Key'); return; }
-  try {
-    const p = new OpenAIProvider({ baseUrl, apiKey, model: '' });
-    const ids = await p.listModels();
-    const sel = $('m-model-list');
-    sel.innerHTML = ids.map(i => '<option>' + i + '</option>').join('');
-    sel.style.display = ids.length ? 'block' : 'none';
-    if (ids.length) { $('m-model').value = ids[0]; saveSettings(); }
-    addSystem('可用模型 ' + ids.length + ' 个: ' + ids.join(', '));
-  } catch (e) { addSystem(e.message); }
-};
-$('m-model-list').onchange = (e) => { $('m-model').value = e.target.value; saveSettings(); };
 
 /* ---------- terminal ---------- */
 const termOut = $('term-out');
