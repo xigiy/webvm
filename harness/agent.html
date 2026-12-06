@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Ha · Harness Anywhere</title>
 <script src="../serviceWorker.js"></script>
+<script>
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  addEventListener('load', () => {
+    navigator.serviceWorker.register('./offline-sw.js', { scope: './' }).catch(() => {});
+  });
+}
+</script>
 <style>
 
   /* ---------- themes: variable sets ---------- */
@@ -559,6 +566,7 @@
       <button id="btn-partner">伙伴模式</button>
       <button id="btn-group-chat">群聊</button>
     </div>
+    <input id="conv-search" placeholder="搜索对话标题或内容" autocomplete="off" style="margin-bottom:6px">
     <div class="side-scroll"><div id="conv-list"></div></div>
     <div class="side-actions">
       <button id="btn-share-link">分享链接</button>
@@ -832,7 +840,13 @@
   </div>
 
   <div class="panel" data-panel="tools">
+    <h3>工具调用权限</h3>
     <label class="check"><input id="m-approval" type="checkbox"> 每次工具调用前询问</label>
+    <label>始终允许（工具名前缀，逗号分隔）</label>
+    <input id="m-allow" placeholder="例如 fs.read,fs.list,web.search">
+    <label>始终拒绝（工具名前缀，逗号分隔）</label>
+    <input id="m-deny" placeholder="例如 sandbox.exec,fs.delete">
+    <div class="muted">规则优先级：始终拒绝 &gt; 始终允许 &gt; 询问/直接执行。开启「每次询问」时，命中允许或拒绝规则的仍按规则执行。</div>
     <h3>轻量运行器（无需沙箱）</h3>
     <div class="btn-row" style="margin-top:0">
       <button id="btn-open-lab">打开运行器</button>
@@ -924,11 +938,21 @@
     <div class="color-row"><label>强调色</label><input type="color" id="c-accent"><input type="text" id="c-accent-t" placeholder="主题色"></div>
     <div class="color-row"><label>背景色</label><input type="color" id="c-bg"><input type="text" id="c-bg-t" placeholder="主题色"></div>
     <div class="color-row"><label>文字色</label><input type="color" id="c-text"><input type="text" id="c-text-t" placeholder="主题色"></div>
-    <div class="btn-row"><button id="m-color-reset">清除自定义颜色</button></div>
+    <div class="btn-row">
+      <button id="m-color-reset">清除自定义颜色</button>
+      <button id="m-theme-export">导出主题</button>
+      <button id="m-theme-import">导入主题</button>
+    </div>
+    <textarea id="m-theme-data" rows="3" placeholder="导出后此处显示主题分享码；导入时粘贴分享码后点导入" style="margin-top:6px"></textarea>
     <h3>交互</h3>
     <label class="check"><input id="m-sound" type="checkbox"> 提示音效（发送 / 完成 / 错误）</label>
+    <label class="check"><input id="m-auto-memory" type="checkbox" checked> 自动加载工作区记忆（memory/ 目录与 MEMORY.md / NOTES.md 等）</label>
     <label class="check"><input id="m-cross" type="checkbox"> 允许跨对话访问工作区</label>
     <div class="muted">关闭后，在文件/编辑器里切换到其他对话的工作区时会再次询问授权。Agent 工具始终只能访问当前对话的工作区。</div>
+    <h3>结果自动验证</h3>
+    <label class="check"><input id="m-verify" type="checkbox"> 模型说"完成"后自动验证工作区产物</label>
+    <div class="muted">填写预期产出的文件名（逗号分隔，如 index.html,README.md）。模型给出最终答案前，这些文件必须存在且非空，否则会自动要求模型修正。留空则只检查工作区是否有产出。</div>
+    <input id="m-verify-file" placeholder="留空 = 只检查工作区非空">
     <h3>调用详情卡片</h3>
     <label class="check"><input id="m-details" type="checkbox"> 发送后在输入框上方显示详情卡片</label>
     <label>账户余额（留空则不显示）</label>
@@ -1038,10 +1062,16 @@ import * as customTools from './custom-tools.js?v=1';
 import { createEditor } from './editor.js?v=19';
 import { ContextIndex } from './context-index.js?v=1';
 import { browserpod, browserpodTools } from './browserpod.js?v=1';
+import { browserTools } from './browser-tools.js?v=1';
 
 Object.assign(tools, webTools);
 Object.assign(tools, wasmTools);
 Object.assign(tools, browserpodTools);
+// inject workspace into browser tools so they can read HTML files
+for (const [k, def] of Object.entries(browserTools)) {
+  const origRun = def.run;
+  tools[k] = { ...def, run: (a, signal) => origRun(a, signal, workspace) };
+}
 
 /* ---------- plan tool ---------- */
 const planTool = {
@@ -1215,7 +1245,7 @@ const TOOL_PACKS = [
   { id: 'sandbox', name: 'Linux 沙箱', tools: ['sandbox.hydrate', 'sandbox.exec', 'sandbox.list'] },
   { id: 'context', name: '向量检索', tools: ['context.index', 'context.search', 'context.read', 'context.grep'] },
   { id: 'pod', name: 'BrowserPod', tools: ['pod.exec', 'pod.write', 'pod.read', 'pod.install'] },
-  { id: 'integration', name: '集成与编排', tools: ['subagent.run', 'plugin.package'] }
+  { id: 'integration', name: '集成与编排', tools: ['subagent.run', 'plugin.package', 'browser.inspect'] }
 ];
 function packsEnabled() {
   return { core: true, web: true, wasm: true, sandbox: true, context: true, pod: false, integration: true, ...(settings.packs || {}) };
@@ -1257,38 +1287,46 @@ const pluginPackageTool = {
 };
 const subagentTool = {
   requiresSandbox: false,
-  description: 'Spawn a focused sub-agent (with basic workspace file tools) to complete a subtask, returning its final answer. Use several calls to parallelize or divide work.',
+  description: 'Spawn focused sub-agents (with basic workspace file tools) to complete subtasks. Pass "tasks" with an array to run several in PARALLEL, or a single "task". Returns each final answer.',
   parameters: {
     type: 'object',
     properties: {
-      role: { type: 'string', description: 'role/persona instructions for the sub-agent (optional)' },
-      task: { type: 'string', description: 'the concrete subtask to complete' }
-    },
-    required: ['task']
+      role: { type: 'string', description: 'role/persona instructions for the sub-agents (optional, shared by all)' },
+      task: { type: 'string', description: 'a single concrete subtask (use this OR tasks)' },
+      tasks: { type: 'array', items: { type: 'string' }, description: 'array of concrete subtasks to run in parallel' }
+    }
   },
   run: async (a, signal) => {
     if (!models.hasUsableModel()) return { error: '未配置模型接口' };
-    const task = String(a.task || '');
-    const saId = saBegin(task, a.role);
+    const list = Array.isArray(a.tasks) && a.tasks.length
+      ? a.tasks.map(String)
+      : (a.task ? [String(a.task)] : []);
+    if (!list.length) return { error: '未提供 task 或 tasks' };
     const reg = {};
     for (const k of ['fs.read', 'fs.write', 'fs.list', 'fs.mkdir', 'fs.glob', 'fs.grep', 'fs.edit', 'fs.rename']) if (tools[k]) reg[k] = tools[k];
-    const model = models.createProvider({
-      system: (a.role ? String(a.role) + '\n\n' : '') + '你是一个专注的子代理。完成分配给你的子任务，最后用简短结论汇报。',
-      stream: false
-    });
-    try {
-      const h = new Harness({
-        model, registry: reg, scope: a.__scope, signal, maxSteps: 5,
-        onEvent: (e) => { try { saEvent(saId, e); } catch (err) {} }
+    const runOne = async (task) => {
+      const saId = saBegin(task, a.role);
+      const model = models.createProvider({
+        system: (a.role ? String(a.role) + '\n\n' : '') + '你是一个专注的子代理。完成分配给你的子任务，最后用简短结论汇报。',
+        stream: false
       });
-      const r = await h.run(task);
-      addUsage(r.stats, a.__scope);
-      saFinal(saId, r.result, r.messages, r.stats);
-      return { result: r.result, steps: r.stats && r.stats.steps };
-    } catch (e) {
-      saError(saId, e);
-      throw e;
-    }
+      try {
+        const h = new Harness({
+          model, registry: reg, scope: a.__scope, signal, maxSteps: 5,
+          onEvent: (e) => { try { saEvent(saId, e); } catch (err) {} }
+        });
+        const r = await h.run(task);
+        addUsage(r.stats, a.__scope);
+        saFinal(saId, r.result, r.messages, r.stats);
+        return { task, result: r.result, steps: r.stats && r.stats.steps };
+      } catch (e) {
+        saError(saId, e);
+        return { task, error: (e && e.message) || String(e) };
+      }
+    };
+    if (list.length === 1) return await runOne(list[0]);
+    const results = await Promise.all(list.map(runOne));
+    return { parallel: true, count: results.length, results };
   }
 };
 function applyCapabilityGates() {
@@ -1343,6 +1381,10 @@ const restoreSettings = () => {
   $('m-prompt').value = settings.prompt || '';
   $('m-partner-prompt').value = settings.partnerPrompt || '';
   $('m-approval').checked = !!settings.approval;
+  if ($('m-allow')) $('m-allow').value = settings.allow || '';
+  if ($('m-deny')) $('m-deny').value = settings.deny || '';
+  if ($('m-verify')) $('m-verify').checked = !!settings.verify;
+  if ($('m-verify-file')) $('m-verify-file').value = settings.verifyFile || '';
   $('m-details').checked = settings.details !== false;
   $('m-balance').value = settings.balance === undefined || settings.balance === null ? '' : settings.balance;
   $('m-currency').value = settings.currency || '¥';
@@ -1351,6 +1393,7 @@ const restoreSettings = () => {
   if ($('m-web-instance')) $('m-web-instance').value = settings.webInstance || '';
   $('m-image').value = getImage();
   $('m-sound').checked = settings.sound !== false;
+  if ($('m-auto-memory')) $('m-auto-memory').checked = settings.autoMemory !== false;
   $('m-cross').checked = !!settings.crossWs;
   $('m-price-in').value = settings.priceIn || '';
   $('m-price-out').value = settings.priceOut || '';
@@ -1365,12 +1408,17 @@ const saveSettings = () => {
     effort: $('m-effort').checked, creation: $('m-create').checked, prompt: $('m-prompt').value,
     partnerPrompt: $('m-partner-prompt').value,
     approval: $('m-approval').checked,
+    allow: $('m-allow') ? $('m-allow').value.trim() : '',
+    deny: $('m-deny') ? $('m-deny').value.trim() : '',
+    verify: $('m-verify') ? $('m-verify').checked : false,
+    verifyFile: $('m-verify-file') ? $('m-verify-file').value.trim() : '',
     details: $('m-details').checked,
     balance: $('m-balance').value === '' ? null : Number($('m-balance').value),
     currency: $('m-currency').value || '¥',
     webProvider: $('m-web-provider').value, webKey: $('m-web-key').value,
     webInstance: $('m-web-instance') ? $('m-web-instance').value.trim() : '',
     sound: $('m-sound').checked, crossWs: $('m-cross').checked,
+    autoMemory: $('m-auto-memory') ? $('m-auto-memory').checked : true,
     priceIn: Number($('m-price-in').value) || 0, priceOut: Number($('m-price-out').value) || 0
   };
   localStorage.setItem(SET_KEY, JSON.stringify(settings));
@@ -1378,11 +1426,11 @@ const saveSettings = () => {
   webConfig.key = settings.webKey;
   webConfig.instance = settings.webInstance || '';
 };
-for (const id of ['m-base', 'm-key', 'm-model', 'm-web-provider', 'm-web-key', 'm-web-instance', 'm-price-in', 'm-price-out', 'm-prompt', 'm-partner-prompt', 'm-balance', 'm-currency']) {
+for (const id of ['m-base', 'm-key', 'm-model', 'm-web-provider', 'm-web-key', 'm-web-instance', 'm-price-in', 'm-price-out', 'm-prompt', 'm-partner-prompt', 'm-balance', 'm-currency', 'm-verify-file', 'm-allow', 'm-deny']) {
   $(id).addEventListener('input', saveSettings);
   $(id).addEventListener('change', saveSettings);
 }
-for (const id of ['m-effort', 'm-approval', 'm-sound', 'm-cross', 'm-create', 'm-details']) {
+for (const id of ['m-effort', 'm-approval', 'm-sound', 'm-cross', 'm-create', 'm-details', 'm-verify', 'm-auto-memory']) {
   $(id).addEventListener('change', () => { saveSettings(); applyCapabilityGates(); });
 }
 restoreSettings();
@@ -1459,6 +1507,27 @@ if ($('m-color-reset')) $('m-color-reset').onclick = () => {
 applyTheme();
 renderThemePicker();
 syncColorInputs();
+
+// Theme share: export/import theme + custom colors as a copyable code string.
+if ($('m-theme-export')) $('m-theme-export').onclick = () => {
+  const data = { v: 1, theme: settings.theme || 'ha', colors: settings.colors || {} };
+  const code = btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+  $('m-theme-data').value = 'HA-THEME:' + code;
+  try { navigator.clipboard && navigator.clipboard.writeText($('m-theme-data').value); } catch (e) {}
+};
+if ($('m-theme-import')) $('m-theme-import').onclick = () => {
+  let raw = String(($('m-theme-data') && $('m-theme-data').value) || '').trim();
+  if (!raw) return;
+  try {
+    if (raw.startsWith('HA-THEME:')) raw = raw.slice(9);
+    const data = JSON.parse(decodeURIComponent(escape(atob(raw))));
+    if (data.v !== 1) throw new Error('版本不支持');
+    if (THEMES.some(t => t.id === data.theme)) settings.theme = data.theme;
+    settings.colors = data.colors && typeof data.colors === 'object' ? data.colors : {};
+    localStorage.setItem(SET_KEY, JSON.stringify(settings));
+    applyTheme(); renderThemePicker(); syncColorInputs();
+  } catch (e) { alert('主题分享码无效：' + ((e && e.message) || e)); }
+};
 
 /* ---------- model registry UI ---------- */
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2467,7 +2536,14 @@ async function deleteSession(s) {
 function renderConvList() {
   const box = $('conv-list');
   box.innerHTML = '';
-  for (const s of sessions) {
+  const q = String(($('conv-search') && $('conv-search').value) || '').trim().toLowerCase();
+  const list = q ? sessions.filter(s => {
+    if (String(s.title || '').toLowerCase().includes(q)) return true;
+    const entries = Array.isArray(s.entries) ? s.entries : [];
+    return entries.some(e => String(e.text || e.fullTask || '').toLowerCase().includes(q));
+  }) : sessions;
+  if (!list.length) { box.innerHTML = '<div class="muted" style="padding:10px 6px">没有匹配的对话</div>'; return; }
+  for (const s of list) {
     const d = document.createElement('div');
     d.className = 'conv-item' + (s.id === currentId ? ' active' : '');
     const t = document.createElement('div');
@@ -2482,6 +2558,7 @@ function renderConvList() {
     box.appendChild(d);
   }
 }
+if ($('conv-search')) $('conv-search').addEventListener('input', renderConvList);
 
 /* ---------- usage ---------- */
 function addUsage(stats, sid) {
@@ -3216,15 +3293,73 @@ async function buildSystemPrompt() {
   if (soul && soul.text.trim()) parts.push('## SOUL.md\n' + soul.text.trim());
   const agents = await readWorkspaceDoc('AGENTS.md');
   if (agents && agents.text.trim()) parts.push('## AGENTS.md\n' + agents.text.trim());
+  // Auto memory: pull in workspace notes so the model "remembers" across turns
+  // without being told to read them. Controlled by settings.autoMemory.
+  if (settings.autoMemory !== false) {
+    try {
+      const items = await workspace.list('', currentId);
+      const memFiles = (items || []).filter(x => x.kind === 'file' && (
+        /^memory\//i.test(x.path || '') ||
+        /\.(md|txt)$/i.test(x.name || '') && /^(memory|notes|memo|todo)/i.test(x.name || '')
+      )).slice(0, 8);
+      const memParts = [];
+      for (const f of memFiles) {
+        const r = await workspace.read(f.path, currentId);
+        const t = String((r && r.text) || '').trim();
+        if (t) memParts.push('### ' + f.path + '\n' + t.slice(0, 3000));
+      }
+      if (memParts.length) parts.push('## 自动记忆（来自工作区，仅供参考）\n' + memParts.join('\n\n'));
+    } catch (e) { /* memory load is best-effort */ }
+  }
   return parts.join('\n\n');
 }
 async function currentProvider() {
   return models.createModelForSend({ system: await buildSystemPrompt() });
 }
+function matchPrefix(name, list) {
+  return String(list || '').split(',').map(s => s.trim()).filter(Boolean).some(p => name === p || name.startsWith(p));
+}
 function defaultApprove() {
-  if (!$('m-approval').checked) return null;
-  return async (name, args) =>
-    window.confirm('允许执行工具：' + name + '\n\n' + JSON.stringify(args || {}).slice(0, 400));
+  const alwaysAsk = !!$('m-approval').checked;
+  const allow = settings.allow || '';
+  const deny = settings.deny || '';
+  // If no rules and no ask, no approver is needed.
+  if (!alwaysAsk && !allow && !deny) return null;
+  return async (name, args) => {
+    if (matchPrefix(name, deny)) return false;
+    if (matchPrefix(name, allow)) return true;
+    if (!alwaysAsk) return true;
+    return window.confirm('允许执行工具：' + name + '\n\n' + JSON.stringify(args || {}).slice(0, 400));
+  };
+}
+
+// Build the post-run verifier. Reads settings.verifyFile (comma-separated paths).
+// A run is accepted only when every listed file exists and is non-empty. If no
+// file is configured, a lightweight check ensures the workspace is non-empty.
+function buildVerifier() {
+  return async ({ scope, signal }) => {
+    const want = String(settings.verifyFile || '').split(',').map(s => s.trim()).filter(Boolean);
+    try {
+      if (want.length) {
+        const missing = [];
+        for (const name of want) {
+          let r;
+          try { r = await workspace.read(name, scope); } catch (e) { r = null; }
+          if (!r || !String(r.text || '').trim()) missing.push(name);
+        }
+        if (missing.length) {
+          return { ok: false, feedback: '自动验证失败：以下预期文件不存在或为空 → ' + missing.join(', ') + '。请创建/补全它们后再给出最终答案。' };
+        }
+      } else {
+        const files = await workspace.list('', scope);
+        const items = Array.isArray(files) ? files : (files.files || []);
+        if (!items.length) return { ok: false, feedback: '自动验证失败：工作区没有任何文件产出。请确认任务要求的产物已写入工作区。' };
+      }
+      return { ok: true, feedback: want.length ? '验证通过：' + want.join(', ') : '验证通过：工作区有产出' };
+    } catch (e) {
+      return { ok: false, feedback: '验证过程出错：' + ((e && e.message) || String(e)) };
+    }
+  };
 }
 
 // After each run, ask a non-streaming, tool-less model call for a conversation
@@ -3320,6 +3455,8 @@ async function startRun(task, opts = {}) {
       scope: s.id,
       registry,
       approve: opts.skipApproval ? null : defaultApprove(),
+      verifier: settings.verify ? buildVerifier() : null,
+      maxVerify: 2,
       onStep: async (n, messages) => {
         try {
           const files = await workspace.snapshot(s.id);
@@ -3342,7 +3479,13 @@ async function startRun(task, opts = {}) {
           if (node) renderProgress(node, progress);
           updateDetail(progress.steps.length, 0);
         };
-        if (e.type === 'step') {
+        if (e.type === 'verify-pass') {
+          addSystem('自动验证通过：' + String(e.feedback || ''), { sid: s.id });
+        } else if (e.type === 'verify-fail') {
+          addSystem('自动验证未通过（第 ' + e.attempt + ' 次），已要求模型修正：' + String(e.feedback || ''), { sid: s.id });
+        } else if (e.type === 'verify-giveup') {
+          addSystem('自动验证达到上限，已保留当前结果。', { sid: s.id });
+        } else if (e.type === 'step') {
           progress.steps.push({ n: e.n, think: '', tools: [] });
           paint();
         } else if (e.type === 'thinking') {
@@ -3691,6 +3834,16 @@ async function sendTask() {
 }
 input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!isBusy()) $('btn-send').click(); }
+});
+
+/* ---------- global keyboard shortcuts ---------- */
+document.addEventListener('keydown', (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  if (!mod) return;
+  const k = e.key.toLowerCase();
+  if (k === 'k') { e.preventDefault(); $('sidebar').classList.add('open'); if ($('conv-search')) $('conv-search').focus(); }
+  else if (k === 'n') { e.preventDefault(); $('btn-new-conv') && $('btn-new-conv').click(); }
+  else if (k === '/' || k === 'l') { e.preventDefault(); closeAll(); input.focus(); }
 });
 
 /* ---------- drawers / nav ---------- */
