@@ -48,6 +48,7 @@ export default defineConfig({
 				{ src: 'harness/browser-tools.js', dest: 'harness' },
 				{ src: 'harness/js-exec.js', dest: 'harness' },
 				{ src: 'harness/js-worker.js', dest: 'harness' },
+				{ src: 'harness/vscode.js', dest: 'harness' },
 				{ src: 'harness/libs.js', dest: 'harness' },
 				{ src: 'harness/tscheck.js', dest: 'harness' },
 				{ src: 'harness/fallback.js', dest: 'harness' },
