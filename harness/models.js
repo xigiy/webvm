@@ -3,6 +3,7 @@
 // and can race several models in parallel for the "Auto" mode.
 
 import { OpenAIProvider } from './provider.js?v=19';
+import { FallbackProvider } from './fallback.js?v=1';
 
 const KEY = 'harness-models-v1';
 const LEGACY_KEY = 'agent-settings';
@@ -21,7 +22,7 @@ export function normalizeBase(base) {
 }
 
 function emptyCfg() {
-  return { providers: [], models: [], selected: '', autoMode: false, auto: [], thinking: false };
+  return { providers: [], models: [], selected: '', autoMode: false, auto: [], thinking: false, localEnabled: false };
 }
 
 function readLegacy() {
@@ -167,6 +168,24 @@ export function hasUsableModel() {
   const p = providerById(m.providerId);
   return !!(p && p.baseUrl);
 }
+
+// ---- Fallback mode ---------------------------------------------------------
+// Fallback is active when there is NO usable BYOK provider and no local model.
+// As soon as the user adds a valid key or enables a local model, it turns off.
+export function hasByokKey() {
+  const c = load();
+  return (c.providers || []).some(p => p && p.baseUrl && p.apiKey);
+}
+export function hasLocalModel() { return !!load().localEnabled; }
+export function isFallbackActive() { return !hasByokKey() && !hasLocalModel(); }
+export function enableLocal(on) { load().localEnabled = !!on; save(); }
+export function ensureFallbackProvider(system) {
+  if (!fallbackInstance) fallbackInstance = new FallbackProvider({ system: system || DEFAULT_SYSTEM_FALLBACK });
+  else if (system && system !== fallbackInstance.system) fallbackInstance.system = system;
+  return fallbackInstance;
+}
+let fallbackInstance = null;
+const DEFAULT_SYSTEM_FALLBACK = ''; // supplied by caller in buildSystemPrompt
 
 export function newModel(providerId, id, patch = {}) {
   return {
@@ -467,6 +486,13 @@ export class RaceModel {
 }
 
 export function createModelForSend({ system = '' } = {}) {
+  // Fallback takes over only when no BYOK key and no local model exist.
+  if (isFallbackActive()) {
+    const p = ensureFallbackProvider(system);
+    // Kick off model discovery early but don't block; init() is idempotent.
+    p.init().catch(() => {});
+    return p;
+  }
   const c = load();
   if (c.autoMode) {
     const keys = autoKeys();
